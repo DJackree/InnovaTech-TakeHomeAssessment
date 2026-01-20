@@ -23,22 +23,16 @@ For deeper architecture/workflow notes, see `Documentation.md`.
 This project uses **Gemini** for LLM responses (no local LLM required).
 
 - Create an API key in `https://aistudio.google.com/app/apikey`
-- Provide it to Docker Compose (either option works):
-
-**Option A — export env var**
-
-```bash
-export GEMINI_API_KEY='YOUR_KEY_HERE'
-```
-
-**Option B — create a `.env` file in the repo root**
+- Create a `.env` file in the repo root with your API key:
 
 ```bash
 GEMINI_API_KEY=YOUR_KEY_HERE
+LLM_PROVIDER=gemini
+GEMINI_MODEL=gemini-2.5-flash
 ```
 
-Optional knobs:
-- `GEMINI_MODEL` (default: `gemini-1.5-flash`)
+Optional settings (defaults shown):
+- `GEMINI_MODEL` (default: `gemini-2.5-flash`)
 - `LLM_PROVIDER` (default: `gemini`; set to `mock` only if you want deterministic no-network responses)
 
 If you see a “model not found” error on the free plan, list models available to your key and pick one that supports `generateContent`:
@@ -87,11 +81,11 @@ docker compose up -d mongo
 
 #### 2) Start the backend (FastAPI)
 
+Make sure you have a `.env` file in the repo root with your Gemini API key (see Step 2 in the Docker Compose section above).
+
 From repo root:
 
 ```bash
-export MONGO_URI='mongodb://127.0.0.1:27017' MONGO_DB_NAME='innova_chat' ALLOWED_ORIGINS='http://localhost:3000,http://127.0.0.1:3000'
-export LLM_PROVIDER='gemini' GEMINI_API_KEY='YOUR_KEY_HERE'
 python -m uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port 8000
 ```
 
@@ -113,14 +107,46 @@ Open:
 
 - `http://localhost:3000`
 
-For deeper component-only notes, see: `DB.md`, `Backend.md`, `Frontend.md`.
+---
+
+## Troubleshooting
+
+### Containers created but not running
+
+**Check container logs:**
+```bash
+docker compose logs backend
+docker compose logs frontend
+docker compose logs mongo
+```
+
+**Common issues:**
+
+- **"Missing GEMINI_API_KEY" or "LLM unavailable"**
+  - Ensure `.env` file exists in project root
+  - Verify it contains `GEMINI_API_KEY=your_real_key_here` (no spaces around `=`)
+  - Restart: `docker compose down` then `docker compose up --build`
+
+- **"Port already in use"**
+  - Use different ports: `BACKEND_PORT=8001 FRONTEND_PORT=3001 docker compose up --build`
+  - Or stop the process using the port
+
+- **"Cannot connect to MongoDB"**
+  - Wait 10-20 seconds (MongoDB takes time to start)
+  - Check MongoDB container is running: `docker ps | grep mongo`
+
+- **Backend crashes immediately**
+  - Check logs: `docker compose logs backend`
+  - Verify `.env` file has correct `GEMINI_API_KEY`
+  - Ensure Python dependencies installed (should be handled by Docker build)
 
 ---
 
-## Helpful docs
+## Additional Documentation
 
-- `Documentation.md`: overall architecture, workflows, WS contract, full-stack run
-- `DB.md`: MongoDB only
-- `Backend.md`: FastAPI only
-- `Frontend.md`: Next.js only
+- `Documentation.md`: overall architecture, workflows, WebSocket protocol
+- `WORKFLOW.md`: detailed code walkthrough of the chat flow
+- `DB.md`: MongoDB setup and schema details
+- `Backend.md`: FastAPI API endpoints and WebSocket details
+- `Frontend.md`: Next.js structure and state management
 

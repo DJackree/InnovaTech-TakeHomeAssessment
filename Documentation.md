@@ -53,7 +53,7 @@ Collections:
    - `{ "type": "user_message", "content": "..." }`
 4. Backend:
    - persists user message
-   - generates assistant reply (currently **mock**)
+   - generates assistant reply using **Gemini LLM**
    - persists assistant message
    - broadcasts both messages to all connected clients
 5. Frontend:
@@ -129,7 +129,7 @@ This design makes agent identity obvious without relying on text alone.
 ### Layering
 - **Routes**: thin HTTP/WS handlers
 - **DB module**: shared Mongo connection + seed/index initialization
-- **LLM service**: mock provider for deterministic, keyless operation
+- **LLM service**: Gemini provider (configurable via `LLM_PROVIDER` env var; supports `gemini` or `mock`)
 
 ### Persistence + ordering
 - Conversations sorted by `updatedAt` (most recent first)
@@ -140,36 +140,10 @@ This design makes agent identity obvious without relying on text alone.
 
 ---
 
-## Running the full project (recommended / reviewer path)
-
-### Full stack with Docker Compose
-
-From repo root:
-
-```bash
-docker compose up --build
-```
-
-Open:
-- Frontend: `http://localhost:3000`
-- Backend: `http://localhost:8000` (REST), `ws://127.0.0.1:8000` (WS)
-
-### Port overrides (if you already use 8000/3000)
-
-```bash
-BACKEND_PORT=8001 FRONTEND_PORT=3001 docker compose up --build
-```
-
-Open:
-- Frontend: `http://localhost:3001`
-- Backend: `http://localhost:8001`
-
----
-
 ## Extensibility notes (future work)
 
-- Replace the mock LLM with a real provider (OpenAI/Ollama) via env config
 - Add tool-using agents (bonus level 1)
 - Add a workflow-based agent using LangGraph (bonus level 2)
 - Add conversation titles, delete, search, pagination (bonus level 0 polish)
+- Support additional LLM providers via the existing provider abstraction
 
