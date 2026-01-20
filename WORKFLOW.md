@@ -27,7 +27,7 @@ When the backend starts, it reads environment variables:
 llm_provider: str = "gemini"            # Which LLM to use: "gemini" or "mock"
 gemini_api_key: str | None = None      # Your Gemini API key (from env)
 gemini_base_url: str = "https://generativelanguage.googleapis.com"
-gemini_model: str = "gemini-1.5-flash"  # Which Gemini model to use
+gemini_model: str = "gemini-2.5-flash"  # Which Gemini model to use
 ```
 
 **What this does:**
@@ -232,7 +232,7 @@ return content.strip()
 
 **What this does:**
 - Builds the full message list with system prompt and conversation history
-- Sends HTTP POST to `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent`
+- Sends HTTP POST to `https://generativelanguage.googleapis.com/v1/models/{model}:generateContent`
 - Gemini processes the request and generates a reply
 - Extracts the text from the response
 - Returns the assistant's reply text
@@ -406,7 +406,7 @@ GEMINI_API_KEY=your_gemini_api_key_here
 
 # Optional (defaults shown)
 LLM_PROVIDER=gemini                    # or "mock" for fallback
-GEMINI_MODEL=gemini-1.5-flash
+GEMINI_MODEL=gemini-2.5-flash
 GEMINI_BASE_URL=https://generativelanguage.googleapis.com
 ```
 

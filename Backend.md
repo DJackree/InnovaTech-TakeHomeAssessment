@@ -16,8 +16,9 @@ This document covers the REST endpoints and the WebSocket endpoint used for real
 
 ### 2) Start the backend
 
+Make sure you have a `.env` file in the repo root with your configuration (see `README.md` for details).
+
 ```bash
-export MONGO_URI='mongodb://127.0.0.1:27017' MONGO_DB_NAME='innova_chat' ALLOWED_ORIGINS='http://localhost:3000,http://127.0.0.1:3000'
 python -m uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port 8000
 ```
 
@@ -264,9 +265,9 @@ On new messages:
 - Messages are persisted to MongoDB and are available after refresh via `GET /conversations/{conversationId}`.
 
 **Current Implementation**
-- Uses a mock LLM provider that returns simulated responses
+- Uses Gemini LLM provider (configurable via `LLM_PROVIDER` env var)
 - Messages are persisted to MongoDB automatically
-- Supports streaming responses (tokens sent incrementally)
+- Supports real-time responses via WebSocket
 
 ---
 
