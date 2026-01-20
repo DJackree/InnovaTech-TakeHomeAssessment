@@ -2,13 +2,26 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=None, extra="ignore")
+    # Allow running the backend from either:
+    # - repo root (".env")
+    # - backend/ directory ("../.env")
+    model_config = SettingsConfigDict(env_file=(".env", "../.env"), extra="ignore")
 
     mongo_uri: str = "mongodb://localhost:27017"
     mongo_db_name: str = "innova_chat"
     # Comma-separated list of allowed origins for the frontend (CORS).
     # Include both localhost and 127.0.0.1 to avoid common dev friction.
     allowed_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
+
+    # LLM configuration
+    # Provider options: "gemini" (default) or "mock"
+    llm_provider: str = "gemini"
+
+    # Gemini (Google AI) configuration:
+    # Docs: https://ai.google.dev/gemini-api/docs
+    gemini_api_key: str | None = None
+    gemini_base_url: str = "https://generativelanguage.googleapis.com"
+    gemini_model: str = "gemini-2.5-flash"
 
 
 settings = Settings()

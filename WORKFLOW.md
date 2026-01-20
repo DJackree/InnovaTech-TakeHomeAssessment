@@ -1,0 +1,440 @@
+# LLM Chat Workflow Walkthrough
+
+This document explains the **end-to-end flow** of how a user message becomes an AI-generated reply using Gemini.
+
+---
+
+## High-Level Flow
+
+```
+User types message → Frontend sends WebSocket → Backend receives → 
+Save user message → Load conversation history → Call Gemini LLM → 
+Save assistant reply → Broadcast both messages → Frontend displays
+```
+
+---
+
+## Step-by-Step Breakdown
+
+### **Step 1: Configuration & Setup**
+
+**File: `backend/app/core/config.py`** (lines 1-24)
+
+When the backend starts, it reads environment variables:
+
+```python
+# Lines 13-21: LLM configuration settings
+llm_provider: str = "gemini"            # Which LLM to use: "gemini" or "mock"
+gemini_api_key: str | None = None      # Your Gemini API key (from env)
+gemini_base_url: str = "https://generativelanguage.googleapis.com"
+gemini_model: str = "gemini-1.5-flash"  # Which Gemini model to use
+```
+
+**What this does:**
+- Reads `LLM_PROVIDER`, `GEMINI_API_KEY`, `GEMINI_MODEL` from environment
+- Defaults to Gemini if not specified
+- These values are used later to initialize the LLM client
+
+---
+
+### **Step 2: LLM Provider Selection**
+
+**File: `backend/app/services/llm/__init__.py`** (lines 29-50)
+
+When the backend needs to generate a reply, it calls `get_llm()`:
+
+```python
+# Line 29-50: Factory function that returns the right LLM
+def get_llm() -> LLM:
+    # Creates instances of GeminiLLM and MockLLM (singleton pattern)
+    # Returns GeminiLLM if LLM_PROVIDER="gemini" (default)
+    # Returns MockLLM if LLM_PROVIDER="mock"
+```
+
+**What this does:**
+- Creates a `GeminiLLM` instance with your API key
+- Creates a `MockLLM` instance as fallback
+- Returns the one specified by `LLM_PROVIDER` env var
+- This is called **once per request** in the WebSocket handler
+
+---
+
+### **Step 3: WebSocket Connection Established**
+
+**File: `backend/app/routes/ws.py`** (lines 51-78)
+
+When a user opens a chat page, the frontend connects to:
+
+```
+ws://localhost:8000/ws/conversations/{conversation_id}
+```
+
+```python
+# Lines 51-78: WebSocket endpoint handler
+@router.websocket("/ws/conversations/{conversation_id}")
+async def conversation_ws(websocket: WebSocket, conversation_id: str):
+    # 1. Validate conversation_id is a valid MongoDB ObjectId
+    # 2. Load conversation from database
+    # 3. Extract agent_key (e.g., "travel", "construction", "general")
+    # 4. Load agent document to get systemPrompt
+    # 5. Accept WebSocket connection
+    # 6. Send "ready" message to frontend
+```
+
+**What this does:**
+- Validates the conversation exists
+- Loads the agent's `systemPrompt` (e.g., "You are a helpful travel expert...")
+- Establishes WebSocket connection
+- Sends confirmation to frontend
+
+---
+
+### **Step 4: User Sends a Message**
+
+**File: `backend/app/routes/ws.py`** (lines 80-119)
+
+The frontend sends a JSON message:
+
+```json
+{
+  "type": "user_message",
+  "content": "I want to visit Paris"
+}
+```
+
+```python
+# Lines 80-119: Receive and persist user message
+while True:
+    data = await websocket.receive_json()  # Line 82: Wait for message
+    
+    # Validate message type and content (lines 83-91)
+    if msg_type != "user_message": ...
+    if not content: ...
+    
+    # Lines 96-108: Save user message to MongoDB
+    user_doc = {
+        "conversationId": convo_oid,
+        "agentKey": agent_key,
+        "role": "user",
+        "content": content,
+        "createdAt": now,
+    }
+    await db[COL_MESSAGES].insert_one(user_doc)
+    
+    # Lines 116-119: Broadcast user message to all connected clients
+    await manager.broadcast(conversation_id, {
+        "type": "message",
+        "message": {...user_doc...}
+    })
+```
+
+**What this does:**
+- Receives the user's message
+- Saves it to MongoDB `messages` collection
+- Updates conversation's `updatedAt` timestamp
+- Broadcasts the message to all WebSocket clients (real-time UI update)
+
+---
+
+### **Step 5: Load Conversation History**
+
+**File: `backend/app/routes/ws.py`** (lines 123-138)
+
+Before calling the LLM, we need context (previous messages):
+
+```python
+# Lines 124-131: Fetch recent messages for context
+cursor = (
+    db[COL_MESSAGES]
+    .find({"conversationId": convo_oid})
+    .sort("createdAt", -1)  # Most recent first
+    .limit(20)              # Last 20 messages
+)
+recent = await cursor.to_list(length=20)
+recent.reverse()  # Put oldest first (chronological order)
+
+# Lines 133-138: Convert to chat format
+chat_messages = []
+for m in recent:
+    chat_messages.append({
+        "role": m.get("role"),      # "user" or "assistant"
+        "content": m.get("content")
+    })
+```
+
+**What this does:**
+- Fetches the last 20 messages from this conversation
+- Converts them to the format Gemini expects: `[{"role": "user", "content": "..."}, ...]`
+- This gives the LLM context about what was said before
+
+---
+
+### **Step 6: Call Gemini LLM**
+
+**File: `backend/app/routes/ws.py`** (lines 140-141)
+
+```python
+# Line 140: Get the LLM instance (GeminiLLM or MockLLM)
+llm = get_llm()
+
+# Line 141: Generate assistant reply
+reply_text = await llm.reply(
+    system_prompt=system_prompt,  # Agent's systemPrompt from Step 3
+    messages=chat_messages        # History from Step 5
+)
+```
+
+**What this does:**
+- Calls `get_llm()` to get the configured provider (Gemini by default)
+- Passes the agent's `systemPrompt` (e.g., "You are a travel expert...")
+- Passes conversation history
+- **This is where the AI magic happens** → see Step 7
+
+---
+
+### **Step 7: Gemini API Call (Inside GeminiLLM)**
+
+**File: `backend/app/services/llm/gemini.py`** (lines 19-90)
+
+This is where we actually call Gemini's API.
+
+Note: We embed the agent system prompt into the first user turn for broad API compatibility (some REST surfaces reject a top-level `systemInstruction` field).
+
+```python
+# Lines 34-37: Build message list with system prompt
+chat_messages = []
+if system_prompt:
+    chat_messages.append({"role": "system", "content": system_prompt})
+chat_messages.extend(messages)  # Add conversation history
+
+# Lines 39-44: Build API request payload
+payload = {
+    "contents": [{
+        "parts": [{"text": system_prompt + "\n\n" + format_messages(chat_messages)}]
+    }]
+}
+
+# Lines 46-49: Set authorization header
+headers = {
+    "x-goog-api-key": self.api_key,
+    "Content-Type": "application/json",
+}
+
+# Lines 52-54: Make HTTP POST request to Gemini
+async with httpx.AsyncClient(...) as client:
+    resp = await client.post(f"/v1beta/models/{self.model}:generateContent", json=payload)
+
+# Lines 67-73: Extract reply from response
+data = resp.json()
+content = data["candidates"][0]["content"]["parts"][0]["text"]
+return content.strip()
+```
+
+**What this does:**
+- Builds the full message list with system prompt and conversation history
+- Sends HTTP POST to `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent`
+- Gemini processes the request and generates a reply
+- Extracts the text from the response
+- Returns the assistant's reply text
+
+**Example API request:**
+```json
+{
+  "contents": [{
+    "parts": [{
+      "text": "You are a helpful travel expert...\n\nUser: I want to visit Paris\nAssistant: Great! Paris is wonderful...\nUser: What's the best time to go?"
+    }]
+  }]
+}
+```
+
+---
+
+### **Step 8: Handle LLM Errors**
+
+**File: `backend/app/routes/ws.py`** (lines 144-152)
+
+If Gemini fails (missing API key, network error, etc.):
+
+```python
+# Lines 144-152: Catch exceptions and send error to frontend
+except Exception as e:
+    await websocket.send_json({
+        "type": "error",
+        "message": f"LLM unavailable. Check GEMINI_API_KEY / LLM_PROVIDER. Details: {msg}"
+    })
+    continue  # Don't save assistant message, just show error
+```
+
+**What this does:**
+- Catches any errors from Gemini (missing key, network failure, etc.)
+- Sends an error message to the frontend
+- User sees: "LLM unavailable. Check GEMINI_API_KEY..."
+- **Does not save** an assistant message (conversation stays clean)
+
+---
+
+### **Step 9: Save Assistant Reply**
+
+**File: `backend/app/routes/ws.py`** (lines 154-174)
+
+If Gemini succeeds, save the reply:
+
+```python
+# Lines 154-160: Create assistant message document
+assistant_doc = {
+    "conversationId": convo_oid,
+    "agentKey": agent_key,
+    "role": "assistant",
+    "content": reply_text,  # From Gemini
+    "createdAt": _utcnow(),
+}
+
+# Lines 161-166: Save to MongoDB
+await db[COL_MESSAGES].insert_one(assistant_doc)
+
+# Lines 168-174: Update conversation timestamp
+await db[COL_CONVERSATIONS].update_one(
+    {"_id": convo_oid},
+    {"$set": {"updatedAt": assistant_doc["createdAt"]}}
+)
+```
+
+**What this does:**
+- Creates a MongoDB document for the assistant's reply
+- Saves it to the `messages` collection
+- Updates the conversation's `updatedAt` timestamp
+- This ensures the conversation is **persisted** (requirement met)
+
+---
+
+### **Step 10: Broadcast Assistant Reply**
+
+**File: `backend/app/routes/ws.py`** (lines 176-179)
+
+Send the reply to all connected WebSocket clients:
+
+```python
+# Lines 176-179: Broadcast assistant message
+await manager.broadcast(
+    conversation_id,
+    {
+        "type": "message",
+        "message": {...assistant_doc...}
+    }
+)
+```
+
+**What this does:**
+- Sends the assistant's reply to all WebSocket clients
+- Frontend receives it and displays it in the chat UI
+- **Real-time update** (requirement met)
+
+---
+
+## Complete Flow Diagram
+
+```
+┌─────────────┐
+│   Frontend  │
+│  (Next.js)  │
+└──────┬──────┘
+       │ 1. User types "I want to visit Paris"
+       │ 2. Send WebSocket: {"type": "user_message", "content": "..."}
+       ▼
+┌─────────────────────────────────────────────────────────────┐
+│  backend/app/routes/ws.py                                   │
+│  @router.websocket("/ws/conversations/{conversation_id}")   │
+│                                                              │
+│  3. Receive message                                          │
+│  4. Save user message to MongoDB                            │
+│  5. Broadcast user message → Frontend                       │
+│                                                              │
+│  6. Load last 20 messages from MongoDB                      │
+│  7. Call get_llm() → returns GeminiLLM                    │
+│  8. Call llm.reply(system_prompt, messages)                 │
+└──────┬──────────────────────────────────────────────────────┘
+       │
+       ▼
+┌─────────────────────────────────────────────────────────────┐
+│  backend/app/services/llm/gemini.py                         │
+│  GeminiLLM.reply()                                          │
+│                                                              │
+│  9. Build message list: [system, ...history, new_user_msg] │
+│  10. POST https://generativelanguage.googleapis.com/...     │
+│  11. Gemini generates reply                                  │
+│  12. Return reply text                                       │
+└──────┬──────────────────────────────────────────────────────┘
+       │
+       ▼
+┌─────────────────────────────────────────────────────────────┐
+│  backend/app/routes/ws.py (continued)                       │
+│                                                              │
+│  13. Save assistant reply to MongoDB                        │
+│  14. Broadcast assistant reply → Frontend                  │
+└──────┬──────────────────────────────────────────────────────┘
+       │
+       ▼
+┌─────────────┐
+│   Frontend  │
+│  (Next.js)  │
+│             │
+│  15. Display assistant reply in chat UI                     │
+└─────────────┘
+```
+
+---
+
+## Key Files Summary
+
+| File | Purpose | Key Lines |
+|------|---------|-----------|
+| `backend/app/core/config.py` | Reads env vars (API key, model, etc.) | 13-21 |
+| `backend/app/services/llm/__init__.py` | Factory: returns GeminiLLM or MockLLM | 29-50 |
+| `backend/app/services/llm/gemini.py` | Makes HTTP call to Gemini API | 19-90 |
+| `backend/app/routes/ws.py` | WebSocket handler: receives message, calls LLM, saves reply | 51-190 |
+
+---
+
+## Environment Variables
+
+Set these before running:
+
+```bash
+# Required for Gemini
+GEMINI_API_KEY=your_gemini_api_key_here
+
+# Optional (defaults shown)
+LLM_PROVIDER=gemini                    # or "mock" for fallback
+GEMINI_MODEL=gemini-1.5-flash
+GEMINI_BASE_URL=https://generativelanguage.googleapis.com
+```
+
+---
+
+## Testing the Flow
+
+1. **Start backend** with `GEMINI_API_KEY` set
+2. **Open frontend** → Select an agent → Start a conversation
+3. **Type a message** → Watch the WebSocket flow:
+   - User message appears immediately (saved + broadcast)
+   - Assistant reply appears after Gemini API call completes
+4. **Check MongoDB** → Both messages are persisted
+5. **Send another message** → Gemini sees the full history (last 20 messages)
+
+---
+
+## Error Handling
+
+- **Missing API key**: Error sent to frontend, no assistant message saved
+- **Network failure**: Error sent to frontend, conversation stays clean
+- **Invalid conversation ID**: WebSocket closes with error code
+- **Database unavailable**: Error sent to frontend, no messages saved
+
+---
+
+## Next Steps
+
+- See `README.md` for setup instructions
+- See `Backend.md` for API endpoint details
+- See `Documentation.md` for full architecture overview

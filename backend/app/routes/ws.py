@@ -6,9 +6,9 @@ from typing import Any, Dict, Set
 from bson import ObjectId
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
-from app.db.mongo import COL_CONVERSATIONS, COL_MESSAGES, get_db
+from app.db.mongo import COL_AGENTS, COL_CONVERSATIONS, COL_MESSAGES, get_db
 from app.models.messages import message_doc_to_out
-from app.services.llm.mock import MockLLM
+from app.services.llm import get_llm
 from pymongo.errors import PyMongoError
 
 
@@ -46,7 +46,6 @@ class ConnectionManager:
 
 
 manager = ConnectionManager()
-llm = MockLLM()
 
 
 @router.websocket("/ws/conversations/{conversation_id}")
@@ -68,6 +67,12 @@ async def conversation_ws(websocket: WebSocket, conversation_id: str) -> None:
         return
 
     agent_key = convo.get("agentKey", "general")
+    try:
+        agent = await db[COL_AGENTS].find_one({"key": agent_key})
+    except PyMongoError:
+        await websocket.close(code=1013)
+        return
+    system_prompt = (agent or {}).get("systemPrompt")
 
     await manager.connect(conversation_id, websocket)
     await websocket.send_json({"type": "ready", "conversationId": conversation_id, "agentKey": agent_key})
@@ -113,8 +118,42 @@ async def conversation_ws(websocket: WebSocket, conversation_id: str) -> None:
                 {"type": "message", "message": message_doc_to_out(user_doc).model_dump(mode="json")},
             )
 
-            # Generate assistant reply (mock) + persist
-            reply_text = llm.reply(agent_key=agent_key, user_text=content)
+            # Generate assistant reply (LLM) + persist
+            try:
+                # Pull a small window of history for context (most recent N).
+                cursor = (
+                    db[COL_MESSAGES]
+                    .find({"conversationId": convo_oid}, projection={"role": 1, "content": 1, "createdAt": 1})
+                    .sort("createdAt", -1)
+                    .limit(20)
+                )
+                recent = await cursor.to_list(length=20)
+                recent.reverse()
+
+                chat_messages = []
+                for m in recent:
+                    role = m.get("role")
+                    if role not in {"user", "assistant"}:
+                        continue
+                    chat_messages.append({"role": role, "content": (m.get("content") or "")})
+
+                llm = get_llm()
+                reply_text = await llm.reply(system_prompt=system_prompt, messages=chat_messages)
+                if not reply_text:
+                    reply_text = "I couldn't generate a response. Please try again."
+            except Exception as e:
+                msg = str(e) or e.__class__.__name__
+                await websocket.send_json(
+                    {
+                        "type": "error",
+                        "message": (
+                            "LLM unavailable. Check LLM_PROVIDER and GEMINI_API_KEY. "
+                            f"Details: {msg}"
+                        ),
+                    }
+                )
+                continue
+
             assistant_doc = {
                 "conversationId": convo_oid,
                 "agentKey": agent_key,
