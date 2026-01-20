@@ -23,6 +23,11 @@ services:
       MONGO_DB_NAME: innova_chat
       # Allow the frontend container and local browser origins
       ALLOWED_ORIGINS: http://localhost:${FRONTEND_PORT:-3000},http://127.0.0.1:${FRONTEND_PORT:-3000}
+      # LLM (Gemini)
+      LLM_PROVIDER: ${LLM_PROVIDER:-gemini}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      GEMINI_BASE_URL: ${GEMINI_BASE_URL:-https://generativelanguage.googleapis.com}
     ports:
       - "${BACKEND_PORT:-8000}:8000"
     depends_on:

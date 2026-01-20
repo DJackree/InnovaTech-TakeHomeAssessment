@@ -18,6 +18,35 @@ For deeper architecture/workflow notes, see `Documentation.md`.
 ### Prereqs
 - Docker + Docker Compose
 
+### Gemini API key (required for real LLM responses)
+
+This project uses **Gemini** for LLM responses (no local LLM required).
+
+- Create an API key in `https://aistudio.google.com/app/apikey`
+- Provide it to Docker Compose (either option works):
+
+**Option A — export env var**
+
+```bash
+export GEMINI_API_KEY='YOUR_KEY_HERE'
+```
+
+**Option B — create a `.env` file in the repo root**
+
+```bash
+GEMINI_API_KEY=YOUR_KEY_HERE
+```
+
+Optional knobs:
+- `GEMINI_MODEL` (default: `gemini-1.5-flash`)
+- `LLM_PROVIDER` (default: `gemini`; set to `mock` only if you want deterministic no-network responses)
+
+If you see a “model not found” error on the free plan, list models available to your key and pick one that supports `generateContent`:
+
+```bash
+curl "https://generativelanguage.googleapis.com/v1beta/models?key=$GEMINI_API_KEY"
+```
+
 ### Run everything
 
 From repo root:
@@ -62,6 +91,7 @@ From repo root:
 
 ```bash
 export MONGO_URI='mongodb://127.0.0.1:27017' MONGO_DB_NAME='innova_chat' ALLOWED_ORIGINS='http://localhost:3000,http://127.0.0.1:3000'
+export LLM_PROVIDER='gemini' GEMINI_API_KEY='YOUR_KEY_HERE'
 python -m uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port 8000
 ```
 

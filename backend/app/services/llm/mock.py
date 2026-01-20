@@ -10,7 +10,7 @@ class MockLLM:
     This keeps the system runnable without external API keys.
     """
 
-    def reply(self, *, agent_key: str, user_text: str) -> str:
+    async def reply(self, *, agent_key: str, user_text: str) -> str:
         cleaned = (user_text or "").strip()
         if not cleaned:
             return "Please send a message so I can help."
