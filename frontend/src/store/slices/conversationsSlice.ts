@@ -36,6 +36,14 @@ export const createConversation = createAsyncThunk(
   }
 );
 
+export const deleteConversation = createAsyncThunk(
+  "conversations/deleteConversation",
+  async (conversationId: string) => {
+    await api.delete(`/conversations/${conversationId}`);
+    return conversationId;
+  }
+);
+
 const conversationsSlice = createSlice({
   name: "conversations",
   initialState,
@@ -56,6 +64,11 @@ const conversationsSlice = createSlice({
       })
       .addCase(createConversation.fulfilled, (state, action) => {
         state.conversations = [action.payload, ...state.conversations];
+      })
+      .addCase(deleteConversation.fulfilled, (state, action) => {
+        state.conversations = state.conversations.filter(
+          (c) => c.id !== action.payload
+        );
       });
   },
 });

@@ -19,6 +19,20 @@ def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def _make_title_from_first_message(content: str) -> str:
+    """
+    Create a short, readable conversation title from the first user message.
+    """
+    compact = " ".join((content or "").split())
+    if not compact:
+        return ""
+    # Keep titles short and readable in the UI.
+    max_len = 60
+    if len(compact) <= max_len:
+        return compact
+    return compact[: max_len - 1].rstrip() + "…"
+
+
 class ConnectionManager:
     def __init__(self) -> None:
         self._conversations: Dict[str, Set[WebSocket]] = {}
@@ -67,6 +81,7 @@ async def conversation_ws(websocket: WebSocket, conversation_id: str) -> None:
         return
 
     agent_key = convo.get("agentKey", "general")
+    initial_title = (convo.get("title") or "").strip()
     try:
         agent = await db[COL_AGENTS].find_one({"key": agent_key})
     except PyMongoError:
@@ -112,6 +127,23 @@ async def conversation_ws(websocket: WebSocket, conversation_id: str) -> None:
             except PyMongoError:
                 await websocket.send_json({"type": "error", "message": "Database unavailable"})
                 continue
+
+            # If this is a brand-new conversation, upgrade the default title to a snippet of the first message.
+            # We only do this when the title is blank or still the default "New ..." title.
+            if not initial_title or initial_title.lower().startswith("new "):
+                new_title = _make_title_from_first_message(content)
+                if new_title:
+                    try:
+                        res = await db[COL_CONVERSATIONS].update_one(
+                            {"_id": convo_oid, "title": convo.get("title", "")},
+                            {"$set": {"title": new_title}},
+                        )
+                        if res.modified_count:
+                            convo["title"] = new_title
+                            initial_title = new_title
+                    except PyMongoError:
+                        # Title update is non-critical; ignore failures.
+                        pass
 
             await manager.broadcast(
                 conversation_id,

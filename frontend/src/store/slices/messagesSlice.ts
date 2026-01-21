@@ -1,5 +1,6 @@
 import { createAsyncThunk, createSlice, PayloadAction } from "@reduxjs/toolkit";
 import { api } from "@/api/axios";
+import { deleteConversation } from "@/store/slices/conversationsSlice";
 
 export type Message = {
   id: string;
@@ -86,6 +87,11 @@ const messagesSlice = createSlice({
       .addCase(fetchConversationMessages.rejected, (state, action) => {
         state.status = "failed";
         state.error = action.error.message || "Failed to load messages";
+      })
+      .addCase(deleteConversation.fulfilled, (state, action) => {
+        const conversationId = action.payload;
+        delete state.messagesByConversationId[conversationId];
+        delete state.conversationMetaById[conversationId];
       });
   },
 });

@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 from bson import ObjectId
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Response
 
 from app.db.mongo import COL_AGENTS, COL_CONVERSATIONS, COL_MESSAGES, get_db
 from app.models.conversations import (
@@ -37,9 +37,11 @@ async def create_conversation(body: CreateConversationRequest) -> ConversationOu
         raise HTTPException(status_code=404, detail="Agent not found")
 
     now = _utcnow()
+    agent_name = (agent.get("name") or body.agentKey).strip()
+    default_title = f"New {agent_name} chat"
     doc = {
         "agentKey": body.agentKey,
-        "title": "",
+        "title": default_title,
         "createdAt": now,
         "updatedAt": now,
     }
@@ -84,4 +86,22 @@ async def get_conversation(conversation_id: str) -> ConversationWithMessagesOut:
         conversation=conversation_doc_to_out(convo),
         messages=messages,
     )
+
+
+@router.delete("/{conversation_id}", status_code=204)
+async def delete_conversation(conversation_id: str) -> Response:
+    """
+    Delete a conversation and all related messages.
+    """
+    db = get_db()
+
+    oid = _parse_object_id(conversation_id)
+    convo = await db[COL_CONVERSATIONS].find_one({"_id": oid})
+    if convo is None:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+
+    # Delete messages first, then conversation.
+    await db[COL_MESSAGES].delete_many({"conversationId": oid})
+    await db[COL_CONVERSATIONS].delete_one({"_id": oid})
+    return Response(status_code=204)
 
