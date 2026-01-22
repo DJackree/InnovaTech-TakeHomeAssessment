@@ -282,6 +282,40 @@ On new messages:
 - Uses Gemini LLM provider (configurable via `LLM_PROVIDER` env var)
 - Messages are persisted to MongoDB automatically
 - Supports real-time responses via WebSocket
+- **Tool system (Level 1 bonus)**: Agents can use tools (unit converter, calculator) that run before LLM calls
+- Tool results are persisted as `role: "tool"` messages and included in LLM context
+
+**Tool Messages**
+When an enabled tool matches a user message, the backend:
+1. Runs the tool (e.g., `unit_converter`, `calculator`)
+2. Persists a tool message with `role: "tool"`
+3. Broadcasts the tool message to all clients
+4. Injects tool output into the LLM context
+5. The LLM can then incorporate tool results into its response
+
+Example tool message:
+```json
+{
+  "type": "message",
+  "message": {
+    "id": "...",
+    "conversationId": "...",
+    "agentKey": "construction",
+    "role": "tool",
+    "content": "Tool results:\n- unit_converter: 10 ft = 3.048 m",
+    "createdAt": "2026-01-17T18:50:01.872000Z",
+    "metadata": {
+      "toolResults": [
+        {
+          "tool": "unit_converter",
+          "summary": "unit_converter: 10 ft = 3.048 m",
+          "data": {"value": 10, "from": "ft", "to": "m", "result": 3.048}
+        }
+      ]
+    }
+  }
+}
+```
 
 ---
 

@@ -140,12 +140,12 @@ while True:
 
 ### **Step 5: Load Conversation History**
 
-**File: `backend/app/routes/ws.py`** (lines 123-138)
+**File: `backend/app/routes/ws.py`** (lines 157-172)
 
 Before calling the LLM, we need context (previous messages):
 
 ```python
-# Lines 124-131: Fetch recent messages for context
+# Lines 157-165: Fetch recent messages for context
 cursor = (
     db[COL_MESSAGES]
     .find({"conversationId": convo_oid})
@@ -155,11 +155,14 @@ cursor = (
 recent = await cursor.to_list(length=20)
 recent.reverse()  # Put oldest first (chronological order)
 
-# Lines 133-138: Convert to chat format
+# Lines 167-172: Convert to chat format
 chat_messages = []
 for m in recent:
+    role = m.get("role")
+    if role not in {"user", "assistant"}:
+        continue
     chat_messages.append({
-        "role": m.get("role"),      # "user" or "assistant"
+        "role": role,      # "user" or "assistant"
         "content": m.get("content")
     })
 ```
@@ -171,18 +174,57 @@ for m in recent:
 
 ---
 
-### **Step 6: Call Gemini LLM**
+### **Step 5.5: Run Tools (if enabled) - Level 1 Bonus**
 
-**File: `backend/app/routes/ws.py`** (lines 140-141)
+**File: `backend/app/routes/ws.py`** (lines 177-201)
+
+If the agent has tools enabled, we run them **before** calling the LLM:
 
 ```python
-# Line 140: Get the LLM instance (GeminiLLM or MockLLM)
+# Line 178: Run enabled tools (e.g., unit_converter, calculator)
+tool_results = run_enabled_tools(enabled=tools_enabled, user_text=content)
+
+if tool_results:
+    # Lines 180-195: Persist and broadcast tool message
+    tool_text, tool_meta = format_tool_message(tool_results)
+    tool_doc = {
+        "conversationId": convo_oid,
+        "agentKey": agent_key,
+        "role": "tool",  # Special role for tool messages
+        "content": tool_text,
+        "createdAt": _utcnow(),
+        "metadata": tool_meta,
+    }
+    await db[COL_MESSAGES].insert_one(tool_doc)
+    await manager.broadcast(conversation_id, {"type": "message", "message": tool_doc})
+    
+    # Line 201: Inject tool results into LLM context
+    chat_messages.append({"role": "user", "content": tool_text})
+```
+
+**What this does:**
+- Each enabled tool (e.g., `unit_converter`, `calculator`) uses regex pattern matching to detect if it should run
+- If a tool matches, it executes and returns a `ToolResult`
+- Tool results are persisted as `role: "tool"` messages (visible in the UI)
+- Tool output is appended to `chat_messages` as additional "user" context
+- The LLM then sees both the original user message AND the tool results
+
+**Example:** User says "convert 10 ft to m" → `unit_converter` tool runs → creates tool message "unit_converter: 10 ft = 3.048 m" → LLM sees this context → LLM can respond with the conversion.
+
+---
+
+### **Step 6: Call Gemini LLM**
+
+**File: `backend/app/routes/ws.py`** (lines 203-204)
+
+```python
+# Line 203: Get the LLM instance (GeminiLLM or MockLLM)
 llm = get_llm()
 
-# Line 141: Generate assistant reply
+# Line 204: Generate assistant reply
 reply_text = await llm.reply(
     system_prompt=system_prompt,  # Agent's systemPrompt from Step 3
-    messages=chat_messages        # History from Step 5
+    messages=chat_messages        # History from Step 5 + tool results from Step 5.5
 )
 ```
 
@@ -196,40 +238,58 @@ reply_text = await llm.reply(
 
 ### **Step 7: Gemini API Call (Inside GeminiLLM)**
 
-**File: `backend/app/services/llm/gemini.py`** (lines 19-90)
+**File: `backend/app/services/llm/gemini.py`** (lines 19-109)
 
 This is where we actually call Gemini's API.
 
 Note: We embed the agent system prompt into the first user turn for broad API compatibility (some REST surfaces reject a top-level `systemInstruction` field).
 
 ```python
-# Lines 34-37: Build message list with system prompt
-chat_messages = []
+# Lines 36-48: Convert OpenAI-style history into Gemini "contents"
+contents: List[Dict[str, Any]] = []
+for m in messages:
+    role = (m.get("role") or "").strip().lower()
+    text = (m.get("content") or "").strip()
+    if role == "assistant":
+        gemini_role = "model"
+    elif role == "user":
+        gemini_role = "user"
+    else:
+        continue
+    contents.append({"role": gemini_role, "parts": [{"text": text}]})
+
+# Lines 50-60: Embed system prompt into first user turn
 if system_prompt:
-    chat_messages.append({"role": "system", "content": system_prompt})
-chat_messages.extend(messages)  # Add conversation history
+    contents = [
+        {
+            "role": "user",
+            "parts": [{"text": f"SYSTEM INSTRUCTIONS (follow exactly):\n{system_prompt.strip()}"}],
+        },
+        *contents,
+    ]
 
-# Lines 39-44: Build API request payload
+# Lines 62-68: Build API request payload
 payload = {
-    "contents": [{
-        "parts": [{"text": system_prompt + "\n\n" + format_messages(chat_messages)}]
-    }]
+    "contents": contents,
+    "generationConfig": {
+        "temperature": temperature,
+        "maxOutputTokens": max_tokens,
+    },
 }
 
-# Lines 46-49: Set authorization header
-headers = {
-    "x-goog-api-key": self.api_key,
-    "Content-Type": "application/json",
-}
+# Lines 70-76: Make HTTP POST request to Gemini (v1 API)
+endpoint = f"/v1/models/{self.model}:generateContent"
+async with httpx.AsyncClient(base_url=self.base_url, timeout=timeout) as client:
+    resp = await client.post(endpoint, params={"key": self.api_key}, json=payload)
 
-# Lines 52-54: Make HTTP POST request to Gemini
-async with httpx.AsyncClient(...) as client:
-    resp = await client.post(f"/v1beta/models/{self.model}:generateContent", json=payload)
-
-# Lines 67-73: Extract reply from response
+# Lines 89-109: Extract reply from response
 data = resp.json()
-content = data["candidates"][0]["content"]["parts"][0]["text"]
-return content.strip()
+candidates = data.get("candidates") or []
+candidate = candidates[0]
+content = candidate.get("content") or {}
+parts = content.get("parts") or []
+text = parts[0].get("text") if parts else ""
+return (text or "").strip()
 ```
 
 **What this does:**
@@ -254,7 +314,7 @@ return content.strip()
 
 ### **Step 8: Handle LLM Errors**
 
-**File: `backend/app/routes/ws.py`** (lines 144-152)
+**File: `backend/app/routes/ws.py`** (lines 207-218)
 
 If Gemini fails (missing API key, network error, etc.):
 
@@ -278,7 +338,7 @@ except Exception as e:
 
 ### **Step 9: Save Assistant Reply**
 
-**File: `backend/app/routes/ws.py`** (lines 154-174)
+**File: `backend/app/routes/ws.py`** (lines 220-232)
 
 If Gemini succeeds, save the reply:
 
@@ -312,7 +372,7 @@ await db[COL_CONVERSATIONS].update_one(
 
 ### **Step 10: Broadcast Assistant Reply**
 
-**File: `backend/app/routes/ws.py`** (lines 176-179)
+**File: `backend/app/routes/ws.py`** (lines 242-245)
 
 Send the reply to all connected WebSocket clients:
 
@@ -393,8 +453,11 @@ await manager.broadcast(
 |------|---------|-----------|
 | `backend/app/core/config.py` | Reads env vars (API key, model, etc.) | 13-21 |
 | `backend/app/services/llm/__init__.py` | Factory: returns GeminiLLM or MockLLM | 29-50 |
-| `backend/app/services/llm/gemini.py` | Makes HTTP call to Gemini API | 19-90 |
-| `backend/app/routes/ws.py` | WebSocket handler: receives message, calls LLM, saves reply | 51-190 |
+| `backend/app/services/llm/gemini.py` | Makes HTTP call to Gemini API | 19-109 |
+| `backend/app/routes/ws.py` | WebSocket handler: receives message, runs tools, calls LLM, saves reply | 65-256 |
+| `backend/app/services/tools/__init__.py` | Tool registry and runner | 19-58 |
+| `backend/app/services/tools/unit_converter.py` | Unit conversion tool | 79-115 |
+| `backend/app/services/tools/calculator.py` | Calculator tool | 47-72 |
 
 ---
 

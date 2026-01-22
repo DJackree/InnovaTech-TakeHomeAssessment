@@ -140,10 +140,29 @@ This design makes agent identity obvious without relying on text alone.
 
 ---
 
+## Tool system (Level 1 bonus - implemented)
+
+The application includes a tool framework that allows agents to use offline tools (e.g., unit converter, calculator) to supplement LLM responses.
+
+**How it works:**
+1. Agents can have `toolsEnabled: ["unit_converter", "calculator"]` configured
+2. When a user message matches a tool's pattern (regex-based), the tool runs **before** the LLM call
+3. Tool results are persisted as `role: "tool"` messages and broadcast to clients
+4. Tool output is injected into the LLM context as additional "user" context
+5. The LLM can then incorporate tool results into its response
+
+**Implementation:**
+- Tool registry: `backend/app/services/tools/__init__.py`
+- Tools: `backend/app/services/tools/unit_converter.py`, `backend/app/services/tools/calculator.py`
+- Integration: `backend/app/routes/ws.py` (lines 177-201)
+- Frontend display: Tool messages are rendered distinctly in the chat UI
+
+**Example:** User says "convert 10 ft to m" → tool runs → tool message appears → LLM sees tool result → LLM responds with conversion.
+
 ## Extensibility notes (future work)
 
-- Add tool-using agents (bonus level 1)
 - Add a workflow-based agent using LangGraph (bonus level 2)
 - Add search, pagination (bonus level 0 polish)
 - Support additional LLM providers via the existing provider abstraction
+- Add more tools (weather, API lookups, etc.)
 

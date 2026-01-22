@@ -154,6 +154,11 @@ File: `frontend/src/store/slices/messagesSlice.ts`
   - `messagesByConversationId: Record<string, Message[]>`
   - `status`, `error`
 
+**Message Types:**
+- `role: "user"` - User messages
+- `role: "assistant"` - AI assistant replies
+- `role: "tool"` - Tool execution results (Level 1 bonus)
+
 ---
 
 ## Real-time behavior (high level)
@@ -196,6 +201,11 @@ Agent-specific visual styling is implemented by consuming `Agent.color` returned
 - Conversation list: colored dot + agent name
 - Chat header: agent badge
 - Assistant messages: colored border + subtle tinted background
+
+**Tool Messages (Level 1 bonus):**
+- Tool messages (`role: "tool"`) are displayed with a distinct style (gray background, italic text)
+- They appear between user messages and assistant replies
+- This makes it clear when tools were used to supplement the LLM
 
 ---
 

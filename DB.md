@@ -134,12 +134,18 @@ Stores individual chat messages.
   _id: ObjectId,
   conversationId: ObjectId,       // Reference to conversations._id
   agentKey: String,               // Which agent responded
-  role: String,                    // "user" | "assistant" | "system"
+  role: String,                    // "user" | "assistant" | "system" | "tool"
   content: String,                // Message text
   createdAt: ISODate,
-  metadata: Object (optional)     // Token usage, tool calls, etc.
+  metadata: Object (optional)     // Token usage, tool calls, tool results, etc.
 }
 ```
+
+**Note on `role` field:**
+- `"user"`: User messages
+- `"assistant"`: AI assistant replies
+- `"system"`: System messages (rare, used for internal prompts)
+- `"tool"`: Tool execution results (Level 1 bonus) - contains tool output in `content` and structured data in `metadata.toolResults`
 
 **Indexes:**
 - Compound: `(conversationId, createdAt)` - For efficient message retrieval per conversation
