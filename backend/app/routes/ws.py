@@ -9,6 +9,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from app.db.mongo import COL_AGENTS, COL_CONVERSATIONS, COL_MESSAGES, get_db
 from app.models.messages import message_doc_to_out
 from app.services.llm import get_llm
+from app.services.tools import format_tool_message, run_enabled_tools
 from pymongo.errors import PyMongoError
 
 
@@ -88,6 +89,7 @@ async def conversation_ws(websocket: WebSocket, conversation_id: str) -> None:
         await websocket.close(code=1013)
         return
     system_prompt = (agent or {}).get("systemPrompt")
+    tools_enabled = list((agent or {}).get("toolsEnabled") or [])
 
     await manager.connect(conversation_id, websocket)
     await websocket.send_json({"type": "ready", "conversationId": conversation_id, "agentKey": agent_key})
@@ -168,6 +170,35 @@ async def conversation_ws(websocket: WebSocket, conversation_id: str) -> None:
                     if role not in {"user", "assistant"}:
                         continue
                     chat_messages.append({"role": role, "content": (m.get("content") or "")})
+
+                # (tool messages are persisted but treated as user context for the LLM)
+                # We'll append tool output as a synthetic user message later in the flow.
+
+                # Run tools for the current user message (deterministic, offline).
+                tool_results = run_enabled_tools(enabled=tools_enabled, user_text=content)
+                if tool_results:
+                    tool_text, tool_meta = format_tool_message(tool_results)
+                    tool_doc = {
+                        "conversationId": convo_oid,
+                        "agentKey": agent_key,
+                        "role": "tool",
+                        "content": tool_text,
+                        "createdAt": _utcnow(),
+                        "metadata": tool_meta,
+                    }
+                    try:
+                        tool_res = await db[COL_MESSAGES].insert_one(tool_doc)
+                        tool_doc["_id"] = tool_res.inserted_id
+                        await manager.broadcast(
+                            conversation_id,
+                            {"type": "message", "message": message_doc_to_out(tool_doc).model_dump(mode="json")},
+                        )
+                    except PyMongoError:
+                        await websocket.send_json({"type": "error", "message": "Database unavailable"})
+                        continue
+
+                    # Include tool results as additional "user" context for the LLM.
+                    chat_messages.append({"role": "user", "content": tool_text})
 
                 llm = get_llm()
                 reply_text = await llm.reply(system_prompt=system_prompt, messages=chat_messages)

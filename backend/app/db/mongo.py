@@ -96,7 +96,8 @@ async def init_indexes_and_seed() -> None:
             "description": "Helps with construction planning, materials, and basic estimating.",
             "color": "#B45309",
             "systemPrompt": "You are a practical construction expert. Be safety-conscious and explain assumptions clearly.",
-            "toolsEnabled": [],
+            # Level 1 bonus: enable offline tools for this agent.
+            "toolsEnabled": ["unit_converter", "calculator"],
         },
         {
             "key": "general",

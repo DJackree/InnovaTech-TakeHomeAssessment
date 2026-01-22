@@ -110,11 +110,15 @@ export default function ChatPage() {
           {messages.map((m) => (
             <div
               key={m.id}
-              className={`max-w-[85%] rounded-lg px-3 py-2 text-sm ${
-                m.role === "user"
-                  ? "ml-auto bg-black text-white dark:bg-zinc-50 dark:text-black"
-                  : "mr-auto bg-zinc-100 text-black dark:bg-white/[.08] dark:text-zinc-50"
-              }`}
+              className={
+                m.role === "tool"
+                  ? "mx-auto w-full rounded-lg border border-black/[.08] bg-zinc-50 px-3 py-2 text-xs text-black/80 dark:border-white/[.145] dark:bg-white/[.06] dark:text-white/80"
+                  : `max-w-[85%] rounded-lg px-3 py-2 text-sm ${
+                      m.role === "user"
+                        ? "ml-auto bg-black text-white dark:bg-zinc-50 dark:text-black"
+                        : "mr-auto bg-zinc-100 text-black dark:bg-white/[.08] dark:text-zinc-50"
+                    }`
+              }
               style={
                 m.role === "assistant" && agent?.color
                   ? {

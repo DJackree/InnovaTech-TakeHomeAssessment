@@ -6,7 +6,7 @@ export type Message = {
   id: string;
   conversationId: string;
   agentKey: string;
-  role: "user" | "assistant" | "system";
+  role: "user" | "assistant" | "system" | "tool";
   content: string;
   createdAt: string;
   metadata?: Record<string, unknown> | null;
