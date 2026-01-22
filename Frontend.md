@@ -164,8 +164,17 @@ File: `frontend/src/store/slices/messagesSlice.ts`
 4. User sends a message (WebSocket)
 5. Backend persists + broadcasts:
    - user message
-   - assistant message (currently mock)
+   - assistant message (Gemini, by default)
 6. Frontend updates immediately from WS events
+
+---
+
+## Navigation + conversation management
+
+The app includes a global navigation bar (rendered in `frontend/src/app/layout.tsx` via `frontend/src/components/AppShell.tsx`) that supports:
+- Switching between conversations
+- Starting a new chat (goes to `/`)
+- Deleting the active conversation
 
 ---
 
@@ -183,7 +192,10 @@ The frontend expects the backend WebSocket to emit JSON messages with a `type` f
 
 The app currently uses the default create-next-app styling (Tailwind is installed by the template).
 
-Agent-specific visual styling (badges / colors) can be added next by consuming the `Agent.color` field returned from `GET /agents`.
+Agent-specific visual styling is implemented by consuming `Agent.color` returned from `GET /agents`:
+- Conversation list: colored dot + agent name
+- Chat header: agent badge
+- Assistant messages: colored border + subtle tinted background
 
 ---
 

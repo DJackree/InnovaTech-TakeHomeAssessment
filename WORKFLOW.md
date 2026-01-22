@@ -66,8 +66,10 @@ def get_llm() -> LLM:
 When a user opens a chat page, the frontend connects to:
 
 ```
-ws://localhost:8000/ws/conversations/{conversation_id}
+ws://127.0.0.1:8000/ws/conversations/{conversation_id}
 ```
+
+Note: the frontend defaults to `127.0.0.1` to avoid `localhost` resolving to IPv6 (`::1`) on some systems.
 
 ```python
 # Lines 51-78: WebSocket endpoint handler

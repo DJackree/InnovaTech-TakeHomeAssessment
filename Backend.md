@@ -139,7 +139,7 @@ Example response:
 {
   "id": "696bd9d92b792e4a74b42578",
   "agentKey": "travel",
-  "title": "",
+  "title": "New Travel chat",
   "createdAt": "2026-01-17T18:50:01.872857Z",
   "updatedAt": "2026-01-17T18:50:01.872857Z"
 }
@@ -172,7 +172,7 @@ Example response:
   {
     "id": "696bd9d92b792e4a74b42578",
     "agentKey": "travel",
-    "title": "",
+    "title": "New Travel chat",
     "createdAt": "2026-01-17T18:50:01.872000",
     "updatedAt": "2026-01-17T18:50:01.872000"
   }
@@ -199,13 +199,27 @@ Example response:
   "conversation": {
     "id": "696bd9d92b792e4a74b42578",
     "agentKey": "travel",
-    "title": "",
+    "title": "New Travel chat",
     "createdAt": "2026-01-17T18:50:01.872000",
     "updatedAt": "2026-01-17T18:50:01.872000"
   },
   "messages": []
 }
 ```
+
+---
+
+### `DELETE /conversations/{conversationId}`
+
+**Why it exists**
+- Allows users to delete a conversation from the UI.
+- Deleting a conversation also deletes all related messages.
+
+**Response**
+- `204 No Content`
+
+**Errors**
+- `404 Conversation not found` if `conversationId` is invalid or missing.
 
 **Errors**
 - `404 Conversation not found` if `conversationId` is invalid or missing.

@@ -144,6 +144,6 @@ This design makes agent identity obvious without relying on text alone.
 
 - Add tool-using agents (bonus level 1)
 - Add a workflow-based agent using LangGraph (bonus level 2)
-- Add conversation titles, delete, search, pagination (bonus level 0 polish)
+- Add search, pagination (bonus level 0 polish)
 - Support additional LLM providers via the existing provider abstraction
 

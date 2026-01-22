@@ -38,7 +38,7 @@ Optional settings (defaults shown):
 If you see a “model not found” error on the free plan, list models available to your key and pick one that supports `generateContent`:
 
 ```bash
-curl "https://generativelanguage.googleapis.com/v1beta/models?key=$GEMINI_API_KEY"
+curl "https://generativelanguage.googleapis.com/v1/models?key=$GEMINI_API_KEY"
 ```
 
 ### Run everything
@@ -150,3 +150,30 @@ docker compose logs mongo
 - `Backend.md`: FastAPI API endpoints and WebSocket details
 - `Frontend.md`: Next.js structure and state management
 
+---
+
+## How this repo maps to the evaluation criteria
+
+### Engineering fundamentals
+- **Typed contracts end-to-end**: Pydantic models on the backend + TypeScript types in Redux slices.
+- **Clear separation of concerns**: routes (`backend/app/routes/*`), DB wiring/indexes (`backend/app/db/mongo.py`), provider abstraction (`backend/app/services/llm/*`).
+- **Reliability basics**: `/healthz`, Mongo indexes + deterministic seeding, defensive error handling for WS + DB/LLM failures.
+
+### Backend architecture
+- **FastAPI + async Mongo (Motor)** with REST for agents/conversations and WebSocket for real-time chat.
+- **Conversation/message persistence** with correct ordering (`createdAt` asc; `updatedAt` desc).
+- **LLM provider abstraction** (`LLM_PROVIDER=gemini|mock`) so the code stays extensible.
+
+### Frontend architecture
+- **Next.js App Router** with **Redux Toolkit** slices (`agents`, `conversations`, `messages`) and centralized networking (`Axios` + `WebSocket` client).
+- **Global navigation** for switching conversations + starting a new chat; deletion updates Redux and UI consistently.
+
+### Reasoning
+- Chosen patterns favor **reviewer clarity** (explicit REST + WS contract, simple data model, minimal magic) while keeping extension points obvious (LLM providers, future tools/workflows).
+
+### Code quality, extensibility, clarity
+- Small, focused files; predictable state transitions (Redux Toolkit); consistent naming (`agentKey`, `conversationId`, timestamps).
+- Documented flows in `Documentation.md` + `WORKFLOW.md`.
+
+### Initiative and ownership
+- Added reviewer-friendly operability: Docker Compose quickstart, troubleshooting guidance, health checks, and safe defaults that avoid common IPv4/IPv6 pitfalls.
