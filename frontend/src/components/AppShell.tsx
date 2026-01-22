@@ -43,6 +43,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             LLM Chat
           </Link>
 
+          <Link
+            href="/agents"
+            className="rounded-md px-2 py-1 text-sm text-black/70 hover:bg-black/[.04] hover:text-black dark:text-white/70 dark:hover:bg-white/[.06] dark:hover:text-white"
+          >
+            Agents
+          </Link>
+
           <div className="flex-1" />
 
           <select

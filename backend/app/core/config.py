@@ -9,6 +9,12 @@ class Settings(BaseSettings):
 
     mongo_uri: str = "mongodb://localhost:27017"
     mongo_db_name: str = "innova_chat"
+
+    # Mongo connection timeouts (milliseconds).
+    # These prevent the API from hanging at startup when Mongo isn't reachable.
+    mongo_server_selection_timeout_ms: int = 2000
+    mongo_connect_timeout_ms: int = 2000
+    mongo_socket_timeout_ms: int = 5000
     # Comma-separated list of allowed origins for the frontend (CORS).
     # Include both localhost and 127.0.0.1 to avoid common dev friction.
     allowed_origins: str = "http://localhost:3000,http://127.0.0.1:3000"

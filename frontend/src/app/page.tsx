@@ -37,7 +37,7 @@ export default function Home() {
       <header className="space-y-2">
         <h1 className="text-2xl font-semibold text-black dark:text-zinc-50">
           Home
-        </h1>
+          </h1>
         <p className="text-sm text-zinc-600 dark:text-zinc-400">
           Select an agent and start a conversation.
         </p>
@@ -58,7 +58,7 @@ export default function Home() {
             >
               Retry
             </button>
-          </div>
+        </div>
         ) : null}
       </header>
 
@@ -137,7 +137,7 @@ export default function Home() {
                   await dispatch(deleteConversation(c.id));
                 }}
                 title="Delete conversation"
-              >
+          >
                 Delete
               </button>
             </div>

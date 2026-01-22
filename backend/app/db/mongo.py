@@ -30,7 +30,12 @@ def connect_mongo() -> None:
     if mongo_state.client is not None and mongo_state.db is not None:
         return
 
-    client = AsyncIOMotorClient(settings.mongo_uri)
+    client = AsyncIOMotorClient(
+        settings.mongo_uri,
+        serverSelectionTimeoutMS=int(settings.mongo_server_selection_timeout_ms),
+        connectTimeoutMS=int(settings.mongo_connect_timeout_ms),
+        socketTimeoutMS=int(settings.mongo_socket_timeout_ms),
+    )
     db = client[settings.mongo_db_name]
     mongo_state.client = client
     mongo_state.db = db
