@@ -161,8 +161,9 @@ The application includes a tool framework that allows agents to use offline tool
 
 ## Extensibility notes (future work)
 
-- Add a workflow-based agent using LangGraph (bonus level 2)
+- ✅ **Workflow-based agent using LangGraph (bonus level 2)**: Implemented (`travel-workflow` agent)
+- ✅ **Weather tool**: Implemented (Open-Meteo integration)
 - Add search, pagination (bonus level 0 polish)
 - Support additional LLM providers via the existing provider abstraction
-- Add more tools (weather, API lookups, etc.)
+- Add more tools (API lookups, etc.)
 

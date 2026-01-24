@@ -6,10 +6,13 @@ from typing import Any, Dict, Set
 from bson import ObjectId
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
+from app.core.config import settings
+
 from app.db.mongo import COL_AGENTS, COL_CONVERSATIONS, COL_MESSAGES, get_db
 from app.models.messages import message_doc_to_out
 from app.services.llm import get_llm
 from app.services.tools import format_tool_message, run_enabled_tools
+from app.services.workflows.travel_planner import run_travel_planner_workflow
 from pymongo.errors import PyMongoError
 
 
@@ -174,10 +177,12 @@ async def conversation_ws(websocket: WebSocket, conversation_id: str) -> None:
                 # (tool messages are persisted but treated as user context for the LLM)
                 # We'll append tool output as a synthetic user message later in the flow.
 
-                # Run tools for the current user message (deterministic, offline).
-                tool_results = run_enabled_tools(enabled=tools_enabled, user_text=content)
-                if tool_results:
-                    tool_text, tool_meta = format_tool_message(tool_results)
+                # Tool messages are persisted as role="tool" but treated as additional user context for the LLM.
+
+                llm = get_llm()
+
+                async def _emit_tool_message(results):
+                    tool_text, tool_meta = format_tool_message(results)
                     tool_doc = {
                         "conversationId": convo_oid,
                         "agentKey": agent_key,
@@ -195,13 +200,44 @@ async def conversation_ws(websocket: WebSocket, conversation_id: str) -> None:
                         )
                     except PyMongoError:
                         await websocket.send_json({"type": "error", "message": "Database unavailable"})
-                        continue
+                        return ""
+                    return tool_text
 
-                    # Include tool results as additional "user" context for the LLM.
-                    chat_messages.append({"role": "user", "content": tool_text})
+                is_workflow_agent = agent_key == "travel-workflow"
 
-                llm = get_llm()
-                reply_text = await llm.reply(system_prompt=system_prompt, messages=chat_messages)
+                if is_workflow_agent:
+                    # If the workflow agent has other tools enabled, still run explicit non-weather tools
+                    # based on the user message before the workflow executes.
+                    explicit_enabled = [t for t in tools_enabled if (t or "").strip() != "weather"]
+                    explicit_results = run_enabled_tools(enabled=explicit_enabled, user_text=content)
+                    if explicit_results:
+                        tool_text = await _emit_tool_message(explicit_results)
+                        if tool_text:
+                            chat_messages.append({"role": "user", "content": tool_text})
+
+                    wf = await run_travel_planner_workflow(
+                        llm=llm,
+                        agent_system_prompt=system_prompt,
+                        messages=chat_messages,
+                        tools_enabled=tools_enabled,
+                        user_text=content,
+                        emit_tool_message=_emit_tool_message,
+                    )
+                    reply_text = wf.reply_text
+                else:
+                    # Run tools for the current user message (deterministic, no external API keys).
+                    tool_results = run_enabled_tools(enabled=tools_enabled, user_text=content)
+                    if tool_results:
+                        tool_text = await _emit_tool_message(tool_results)
+                        if tool_text:
+                            chat_messages.append({"role": "user", "content": tool_text})
+
+                    reply_text = await llm.reply(
+                        system_prompt=system_prompt,
+                        messages=chat_messages,
+                        max_tokens=int(settings.gemini_max_output_tokens),
+                    )
+
                 if not reply_text:
                     reply_text = "I couldn't generate a response. Please try again."
             except Exception as e:

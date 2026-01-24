@@ -5,6 +5,7 @@ from typing import Any, Callable, Iterable, List, Optional
 from app.services.tools.calculator import calculator_tool
 from app.services.tools.types import ToolResult
 from app.services.tools.unit_converter import unit_converter_tool
+from app.services.tools.weather import weather_tool
 
 
 ToolFn = Callable[[str], Optional[ToolResult]]
@@ -13,6 +14,7 @@ ToolFn = Callable[[str], Optional[ToolResult]]
 _TOOLS: dict[str, ToolFn] = {
     "unit_converter": unit_converter_tool,
     "calculator": calculator_tool,
+    "weather": weather_tool,
 }
 
 # Public: available tool keys (stable identifiers stored on Agent.toolsEnabled).
@@ -48,7 +50,7 @@ def run_enabled_tools(*, enabled: Iterable[str], user_text: str) -> list[ToolRes
     """
     Run any enabled tools that match the user text.
 
-    Tools are deterministic and offline (no external API keys).
+    Tools are deterministic and require no external API keys.
     """
     results: list[ToolResult] = []
     for key in normalize_tool_keys(enabled):

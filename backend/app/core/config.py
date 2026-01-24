@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     gemini_api_key: str | None = None
     gemini_base_url: str = "https://generativelanguage.googleapis.com"
     gemini_model: str = "gemini-2.5-flash"
+    gemini_max_output_tokens: int = 4096
 
 
 settings = Settings()

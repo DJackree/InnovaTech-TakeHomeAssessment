@@ -317,8 +317,9 @@ On new messages:
 - Uses Gemini LLM provider (configurable via `LLM_PROVIDER` env var)
 - Messages are persisted to MongoDB automatically
 - Supports real-time responses via WebSocket
-- **Tool system (Level 1 bonus)**: Agents can use tools (unit converter, calculator) that run before LLM calls
+- **Tool system (Level 1 bonus)**: Agents can use tools (unit converter, calculator, weather) that run before LLM calls
 - Tool results are persisted as `role: "tool"` messages and included in LLM context
+- **Workflow agent (Level 2 bonus)**: The seeded `travel-workflow` agent routes messages through a **LangGraph** workflow (collect constraints → validate with tools → produce a structured plan)
 
 **Tool Messages**
 When an enabled tool matches a user message, the backend:
@@ -339,6 +340,30 @@ Agent configuration includes a `toolsEnabled` array (e.g., `["unit_converter", "
 2. Register it by adding it to `_TOOLS` in `backend/app/services/tools/__init__.py`
 
 Once it’s registered in `_TOOLS`, it automatically appears in `TOOL_KEYS`, and `POST /agents` / `PUT /agents/{agentId}` will accept it in `toolsEnabled` with no other changes.
+
+
+**Workflow agents (LangGraph)**
+
+**Output length / truncation**
+
+- Gemini responses are subject to `maxOutputTokens`. For long itineraries, you can increase this via `GEMINI_MAX_OUTPUT_TOKENS` (default: `4096`).
+
+This project also supports a workflow-based agent implemented with **LangGraph**.
+
+- **Seeded workflow agent**: `travel-workflow` (see `backend/app/db/mongo.py`)
+- **Workflow implementation**: `backend/app/services/workflows/travel_planner.py`
+- **Routing logic**: `backend/app/routes/ws.py` checks `agentKey == "travel-workflow"` and runs the LangGraph workflow instead of a single LLM call.
+
+**What the travel workflow does (per user message)**
+1. Extracts constraints (destination/dates/budget/etc.) via the configured LLM
+2. If destination is missing, asks a clarifying question
+3. If `weather` is enabled, fetches weather (Open-Meteo) and persists a `role: "tool"` message before the assistant reply
+4. Generates a structured plan using the tool output as additional context
+
+**How to add another workflow agent**
+1. Create a workflow module under `backend/app/services/workflows/` (similar to `travel_planner.py`)
+2. Seed (or create via UI) an agent that you want to be workflow-based (e.g., `key: "my-workflow"`)
+3. Update `backend/app/routes/ws.py` routing logic to detect that agent key and call your workflow runner
 
 Example tool message:
 ```json

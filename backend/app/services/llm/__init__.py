@@ -14,6 +14,8 @@ class LLM(Protocol):
         *,
         system_prompt: Optional[str],
         messages: List[Dict[str, str]],
+        temperature: float = 0.2,
+        max_tokens: int = 2048,
     ) -> str: ...
 
 

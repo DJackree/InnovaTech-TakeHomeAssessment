@@ -91,6 +91,15 @@ async def init_indexes_and_seed() -> None:
             "toolsEnabled": [],
         },
         {
+            "key": "travel-workflow",
+            "name": "Travel (Workflow)",
+            "description": "Workflow-based travel planner (LangGraph) that collects constraints and validates with tools.",
+            "color": "#7C3AED",
+            "systemPrompt": "You are a helpful travel expert. Ask clarifying questions when needed and provide practical, structured plans.",
+            # Level 2 bonus: workflow agent using LangGraph with optional tool validation.
+            "toolsEnabled": ["weather"],
+        },
+        {
             "key": "construction",
             "name": "Construction",
             "description": "Helps with construction planning, materials, and basic estimating.",

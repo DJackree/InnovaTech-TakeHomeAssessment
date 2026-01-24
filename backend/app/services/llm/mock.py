@@ -14,7 +14,14 @@ class MockLLM:
         # Always healthy: no network dependency.
         return True, None
 
-    async def reply(self, *, system_prompt: str | None, messages: list[dict[str, str]]) -> str:
+    async def reply(
+        self,
+        *,
+        system_prompt: str | None,
+        messages: list[dict[str, str]],
+        temperature: float = 0.2,
+        max_tokens: int = 2048,
+    ) -> str:
         """
         Match the `LLM` protocol used by the WebSocket handler.
         Produces a deterministic response based on the latest user message.

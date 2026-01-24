@@ -33,6 +33,7 @@ GEMINI_MODEL=gemini-2.5-flash
 
 Optional settings (defaults shown):
 - `GEMINI_MODEL` (default: `gemini-2.5-flash`)
+- `GEMINI_MAX_OUTPUT_TOKENS` (default: `4096`; increase if you see truncated responses)
 - `LLM_PROVIDER` (default: `gemini`; set to `mock` only if you want deterministic no-network responses)
 
 If you see a “model not found” error on the free plan, list models available to your key and pick one that supports `generateContent`:
