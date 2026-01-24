@@ -10,6 +10,7 @@ except Exception:  # pragma: no cover
 
 from app.db.mongo import COL_AGENTS, COL_CONVERSATIONS, get_db
 from app.models.agents import AgentCreate, AgentOut, AgentUpdate, agent_doc_to_out
+from app.services.tools import TOOL_KEYS, normalize_tool_keys
 
 
 router = APIRouter()
@@ -42,11 +43,22 @@ async def get_agent(agent_id: str) -> AgentOut:
 async def create_agent(body: AgentCreate) -> AgentOut:
     db = get_db()
 
+    # Validate toolsEnabled against the backend tool registry.
+    normalized_tools = normalize_tool_keys(body.toolsEnabled or [])
+    invalid = [t for t in normalized_tools if t not in TOOL_KEYS]
+    if invalid:
+        allowed = ", ".join(TOOL_KEYS) if TOOL_KEYS else "(none)"
+        raise HTTPException(
+            status_code=422,
+            detail=f"Unknown tool(s) in toolsEnabled: {', '.join(invalid)}. Allowed: {allowed}",
+        )
+
     existing = await db[COL_AGENTS].find_one({"key": body.key})
     if existing is not None:
         raise HTTPException(status_code=409, detail="Agent key already exists")
 
     doc = body.model_dump()
+    doc["toolsEnabled"] = normalized_tools
     try:
         res = await db[COL_AGENTS].insert_one(doc)
     except DuplicateKeyError:
@@ -66,6 +78,16 @@ async def update_agent(agent_id: str, body: AgentUpdate) -> AgentOut:
         raise HTTPException(status_code=404, detail="Agent not found")
 
     patch = {k: v for k, v in body.model_dump().items() if v is not None}
+    if "toolsEnabled" in patch:
+        normalized_tools = normalize_tool_keys(patch.get("toolsEnabled") or [])
+        invalid = [t for t in normalized_tools if t not in TOOL_KEYS]
+        if invalid:
+            allowed = ", ".join(TOOL_KEYS) if TOOL_KEYS else "(none)"
+            raise HTTPException(
+                status_code=422,
+                detail=f"Unknown tool(s) in toolsEnabled: {', '.join(invalid)}. Allowed: {allowed}",
+            )
+        patch["toolsEnabled"] = normalized_tools
     if not patch:
         return agent_doc_to_out(existing)
 

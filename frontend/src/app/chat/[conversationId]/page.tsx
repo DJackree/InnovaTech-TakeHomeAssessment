@@ -25,6 +25,8 @@ export default function ChatPage() {
   const agent = agents.find((a) => a.key === convoMeta?.agentKey);
 
   const wsRef = useRef<WebSocket | null>(null);
+  const reconnectTimerRef = useRef<number | null>(null);
+  const reconnectAttemptRef = useRef(0);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const [text, setText] = useState("");
   const [connected, setConnected] = useState(false);
@@ -40,40 +42,87 @@ export default function ChatPage() {
     setConnected(false);
     setWsError(null);
 
-    const ws = connectChatSocket(conversationId, dispatch, {
-      onReady: () => {
-        if (!isActive) return;
-        setConnected(true);
-        setWsError(null);
-      },
-      onError: (e) => {
-        if (!isActive) return;
-        setWsError(e.message);
-      },
-    });
-    wsRef.current = ws;
-    ws.onopen = () => {
-      if (!isActive) return;
-      setConnected(true);
-      setWsError(null);
-    };
-    ws.onclose = () => {
-      if (!isActive) return;
-      setConnected(false);
-    };
-    ws.onerror = () => {
-      if (!isActive) return;
-      // In some environments, `onerror` may fire transiently even when the socket is open.
-      // Only surface this as an error if we're not actually connected.
-      if (ws.readyState !== WebSocket.OPEN) {
-        setWsError("WebSocket connection error");
+    const clearReconnectTimer = () => {
+      if (reconnectTimerRef.current != null) {
+        window.clearTimeout(reconnectTimerRef.current);
+        reconnectTimerRef.current = null;
       }
     };
 
+    const scheduleReconnect = () => {
+      clearReconnectTimer();
+      if (!isActive) return;
+
+      const attempt = reconnectAttemptRef.current;
+      // Exponential backoff with a cap (and a touch of jitter).
+      const baseMs = Math.min(10_000, 500 * Math.pow(2, attempt));
+      const jitterMs = Math.floor(Math.random() * 250);
+      const delayMs = baseMs + jitterMs;
+
+      reconnectTimerRef.current = window.setTimeout(() => {
+        if (!isActive) return;
+        openSocket();
+      }, delayMs);
+    };
+
+    const openSocket = () => {
+      // Clean up any previous socket.
+      try {
+        wsRef.current?.close();
+      } catch {
+        // ignore
+      }
+      wsRef.current = null;
+
+      const ws = connectChatSocket(conversationId, dispatch, {
+        onReady: () => {
+          if (!isActive) return;
+          reconnectAttemptRef.current = 0;
+          setConnected(true);
+          setWsError(null);
+          clearReconnectTimer();
+        },
+        onError: (e) => {
+          if (!isActive) return;
+          setWsError(e.message);
+        },
+      });
+
+      wsRef.current = ws;
+
+      ws.onopen = () => {
+        if (!isActive) return;
+        // Some servers may send a separate "ready" event; we still consider the socket connected.
+        setConnected(true);
+        setWsError(null);
+      };
+
+      ws.onclose = () => {
+        if (!isActive) return;
+        setConnected(false);
+        // Only reconnect if this wasn't an intentional teardown.
+        reconnectAttemptRef.current += 1;
+        setWsError("Disconnected. Reconnecting…");
+        scheduleReconnect();
+      };
+
+      ws.onerror = () => {
+        if (!isActive) return;
+        // In some environments, `onerror` may fire transiently even when the socket is open.
+        // Only surface this as an error if we're not actually connected.
+        if (ws.readyState !== WebSocket.OPEN) {
+          setWsError("WebSocket connection error. Reconnecting…");
+        }
+      };
+    };
+
+    openSocket();
+
     return () => {
       isActive = false;
+      clearReconnectTimer();
       try {
-        ws.close();
+        wsRef.current?.close();
       } catch {
         // ignore
       }

@@ -15,6 +15,34 @@ _TOOLS: dict[str, ToolFn] = {
     "calculator": calculator_tool,
 }
 
+# Public: available tool keys (stable identifiers stored on Agent.toolsEnabled).
+TOOL_KEYS: tuple[str, ...] = tuple(sorted(_TOOLS.keys()))
+
+
+def is_tool_key(key: str) -> bool:
+    """
+    Returns True if `key` matches a registered tool.
+    """
+    return (key or "").strip() in _TOOLS
+
+
+def normalize_tool_keys(keys: Iterable[str]) -> list[str]:
+    """
+    Normalize tool keys coming from storage / API:
+    - strip whitespace
+    - drop empty strings
+    - de-duplicate (preserve order)
+    """
+    out: list[str] = []
+    seen: set[str] = set()
+    for k in keys:
+        kk = (k or "").strip()
+        if not kk or kk in seen:
+            continue
+        seen.add(kk)
+        out.append(kk)
+    return out
+
 
 def run_enabled_tools(*, enabled: Iterable[str], user_text: str) -> list[ToolResult]:
     """
@@ -23,7 +51,7 @@ def run_enabled_tools(*, enabled: Iterable[str], user_text: str) -> list[ToolRes
     Tools are deterministic and offline (no external API keys).
     """
     results: list[ToolResult] = []
-    for key in enabled:
+    for key in normalize_tool_keys(enabled):
         fn = _TOOLS.get((key or "").strip())
         if fn is None:
             continue

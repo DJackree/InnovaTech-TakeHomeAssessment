@@ -34,6 +34,10 @@ On startup, the API:
 - Ensures indexes exist
 - Seeds default agents (if missing)
 
+**Implementation note**: Uses FastAPI's `lifespan` event handler (modern approach) instead of deprecated `on_event` decorators. On shutdown, the backend cleanly disconnects from MongoDB.
+
+**Reliability**: The backend uses configurable MongoDB connection timeouts (`serverSelectionTimeoutMS`, `connectTimeoutMS`, `socketTimeoutMS`) to prevent hanging at startup if MongoDB is unavailable. The API will start successfully and return appropriate errors (e.g., 503) on `/healthz` if MongoDB is unreachable, rather than blocking startup indefinitely.
+
 ---
 
 ## Base URL
@@ -73,18 +77,49 @@ IDs are MongoDB ObjectIds in the database, and are returned as **strings** in th
 **Why it exists**
 - Quick smoke test and Docker/CI health checks
 - Confirms the backend can reach MongoDB
+- Optionally checks LLM connectivity (with `deep=true`)
+
+**Query parameters**
+- `deep` (optional, default `false`): If `true`, also checks LLM connectivity (e.g., Gemini API ping)
 
 **Response**
 - `200 OK`
 
-Example response:
+Basic check (default):
 ```json
 { "ok": true }
 ```
 
-If Mongo is unreachable, it returns:
+Deep check (`?deep=true`):
+```json
+{
+  "ok": true,
+  "mongo": { "ok": true },
+  "llm": {
+    "provider": "gemini",
+    "configured": true,
+    "ok": true
+  }
+}
+```
+
+If Mongo is unreachable:
 ```json
 { "ok": false }
+```
+
+If LLM check fails (with `deep=true`):
+```json
+{
+  "ok": false,
+  "mongo": { "ok": true },
+  "llm": {
+    "provider": "gemini",
+    "configured": true,
+    "ok": false,
+    "error": "API key invalid or network error"
+  }
+}
 ```
 
 ---
@@ -292,6 +327,18 @@ When an enabled tool matches a user message, the backend:
 3. Broadcasts the tool message to all clients
 4. Injects tool output into the LLM context
 5. The LLM can then incorporate tool results into its response
+
+**Tool validation (Agent.toolsEnabled)**
+Agent configuration includes a `toolsEnabled` array (e.g., `["unit_converter", "calculator"]`).
+
+- The backend **validates** `toolsEnabled` on agent **create/update** against the tool registry.
+- The “allowed tool keys” list is **not hardcoded in the routes** — it is **derived from the tool registry** in `backend/app/services/tools/__init__.py` (the `_TOOLS` mapping).
+
+**How to add a new tool so it’s automatically allowed**
+1. Create your tool function in `backend/app/services/tools/` (same pattern as `calculator.py` / `unit_converter.py`)
+2. Register it by adding it to `_TOOLS` in `backend/app/services/tools/__init__.py`
+
+Once it’s registered in `_TOOLS`, it automatically appears in `TOOL_KEYS`, and `POST /agents` / `PUT /agents/{agentId}` will accept it in `toolsEnabled` with no other changes.
 
 Example tool message:
 ```json

@@ -16,6 +16,37 @@ class GeminiLLM:
     model: str
     base_url: str = "https://generativelanguage.googleapis.com"
 
+    async def ping(self) -> tuple[bool, str | None]:
+        """
+        Lightweight connectivity/config sanity check for health endpoints.
+
+        - Avoids generating tokens (does not call generateContent).
+        - Verifies the configured model is reachable for this API key.
+        """
+        if not self.api_key:
+            return False, "Missing GEMINI_API_KEY"
+        if not self.model:
+            return False, "Missing GEMINI_MODEL"
+
+        # GET /v1/models/{model}?key=... should validate the model exists for this key.
+        endpoint = f"/v1/models/{self.model}"
+        timeout = httpx.Timeout(3.0, connect=1.5)
+        async with httpx.AsyncClient(base_url=self.base_url, timeout=timeout) as client:
+            try:
+                resp = await client.get(endpoint, params={"key": self.api_key})
+            except httpx.RequestError as e:
+                return False, f"Gemini request failed: {e.__class__.__name__}"
+
+        if resp.status_code >= 400:
+            try:
+                err = resp.json()
+                message = (err.get("error") or {}).get("message") or resp.text
+            except Exception:
+                message = resp.text
+            return False, f"Gemini error {resp.status_code}: {message}"
+
+        return True, None
+
     async def reply(
         self,
         *,

@@ -10,20 +10,34 @@ class MockLLM:
     This keeps the system runnable without external API keys.
     """
 
-    async def reply(self, *, agent_key: str, user_text: str) -> str:
-        cleaned = (user_text or "").strip()
-        if not cleaned:
-            return "Please send a message so I can help."
+    async def ping(self) -> tuple[bool, str | None]:
+        # Always healthy: no network dependency.
+        return True, None
 
-        if agent_key == "travel":
+    async def reply(self, *, system_prompt: str | None, messages: list[dict[str, str]]) -> str:
+        """
+        Match the `LLM` protocol used by the WebSocket handler.
+        Produces a deterministic response based on the latest user message.
+        """
+        last_user = ""
+        for m in reversed(messages or []):
+            if (m.get("role") or "").strip().lower() == "user":
+                last_user = (m.get("content") or "").strip()
+                break
+
+        if not last_user:
+            return "Mock assistant: Please send a message so I can help."
+
+        # Keep it simple: echo + light guidance (reviewer-friendly).
+        if system_prompt and "travel" in system_prompt.lower():
             return (
                 "Travel agent (mock): I can help plan your trip. "
-                "Where are you going, when, and what’s your budget?"
+                "Where are you going, when are you traveling, and what's your budget?"
             )
-        if agent_key == "construction":
+        if system_prompt and "construction" in system_prompt.lower():
             return (
-                "Construction agent (mock): Tell me the project type, dimensions, "
-                "and any constraints (materials, timeline, budget)."
+                "Construction agent (mock): Tell me the project type, rough dimensions, "
+                "and constraints (timeline, budget, materials)."
             )
-        return f"General agent (mock): You said: \"{cleaned}\""
+        return f"Mock assistant: You said: \"{last_user}\""
 
