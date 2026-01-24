@@ -24,6 +24,10 @@ python -m uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port 8000
 
 **Prerequisite**: MongoDB needs to be running. See `DB.md` for database-only instructions.
 
+**Prerequisite**: Python 3 and pip (or a virtual environment with pip) are required to run the backend locally.
+
+If your system doesn't have a `python` command, use `python3` instead. (this will vary based on your python setup)
+
 **Note on host binding**: Using `--host 0.0.0.0` allows the backend to accept connections on both IPv4 (`127.0.0.1`) and IPv6 (`::1`), which is important on systems where `localhost` resolves to IPv6. This lets the frontend connect regardless of how it resolves `localhost`.
 
 ### What the backend does on startup

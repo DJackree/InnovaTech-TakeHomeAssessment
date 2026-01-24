@@ -68,9 +68,17 @@ Open:
 
 ## Running components individually (developer mode)
 
-### Run locally (without full-stack Docker Compose)
+### Prerequisites (local run)
 
-This option runs **MongoDB in Docker**, but runs the **backend** and **frontend** directly on your machine (useful if you don’t want a full stack Docker build).
+- Python 3 + pip (or a virtual environment with pip)
+- Node.js + npm
+- A MongoDB instance available (Docker or your own instance)
+
+You can run the backend and frontend directly on your machine instead of using Docker Compose. You have two options for MongoDB:
+
+### Option A: MongoDB in Docker (simplest)
+
+This runs MongoDB in Docker but runs the backend and frontend directly on your machine.
 
 #### 1) Start MongoDB
 
@@ -87,8 +95,11 @@ A `.env` file in the repo root with your Gemini API key is required (see the Doc
 From repo root:
 
 ```bash
+pip install -r backend/requirements.txt
 python -m uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port 8000
 ```
+
+If your system doesn't have a `python` command, use `python3` instead. (this will vary based on your python setup)
 
 Verify:
 
@@ -107,6 +118,68 @@ npm run dev -- --port 3000
 Open:
 
 - `http://localhost:3000`
+
+### Option B: Use your own MongoDB instance
+
+If you already have MongoDB running locally or want to use a remote MongoDB instance, configure the app to connect to it.
+
+#### 1) Configure the connection
+
+Create or update your `.env` file in the repo root:
+
+```bash
+# MongoDB connection (adjust if your MongoDB is on a different host/port)
+MONGO_URI=mongodb://localhost:27017
+MONGO_DB_NAME=innova_chat
+
+# Gemini API key (required)
+GEMINI_API_KEY=YOUR_KEY_HERE
+LLM_PROVIDER=gemini
+GEMINI_MODEL=gemini-2.5-flash
+```
+
+**Connection string examples:**
+- Local MongoDB: `mongodb://localhost:27017`
+- Custom port: `mongodb://localhost:27018`
+- Remote MongoDB: `mongodb://username:password@host:27017/dbname`
+- MongoDB Atlas (cloud): `mongodb+srv://username:password@cluster.mongodb.net/innova_chat`
+
+#### 2) Start the backend (FastAPI)
+
+From repo root:
+
+```bash
+# Install Python dependencies if you haven't already
+pip install -r backend/requirements.txt
+
+# Start the backend
+python -m uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port 8000
+```
+
+If your system doesn't have a `python` command, use `python3` instead. (this will vary based on your python setup)
+
+
+The backend will connect to your MongoDB instance using the `MONGO_URI` from your `.env` file.
+
+Verify:
+
+- `http://localhost:8000/healthz` (should return `{"ok": true}` if MongoDB is reachable)
+
+#### 3) Start the frontend (Next.js)
+
+In a new terminal:
+
+```bash
+cd frontend
+npm install
+npm run dev -- --port 3000
+```
+
+Open:
+
+- `http://localhost:3000`
+
+**Note:** The backend will automatically create the required indexes and seed default agents when it first connects to MongoDB, so no manual database setup is needed.
 
 ---
 
@@ -133,13 +206,39 @@ docker compose logs mongo
   - Or stop the process using the port
 
 - **"Cannot connect to MongoDB"**
-  - Wait 10-20 seconds (MongoDB takes time to start)
-  - Check MongoDB container is running: `docker ps | grep mongo`
+  - If using Docker: Wait 10-20 seconds (MongoDB takes time to start), then check MongoDB container is running: `docker ps | grep mongo`
+  - If using your own MongoDB instance:
+    - Verify MongoDB is running: `mongosh --eval "db.adminCommand('ping')"` (or `mongo` on older versions)
+    - Check that `MONGO_URI` in your `.env` file matches your MongoDB connection details
+    - Verify the port is correct (default is `27017`)
+    - If using authentication, ensure username/password are correct in the connection string
+    - Check MongoDB logs for connection errors
 
 - **Backend crashes immediately**
   - Check logs: `docker compose logs backend`
   - Verify `.env` file has correct `GEMINI_API_KEY`
   - Python dependencies should be installed automatically by Docker build
+
+- **"Permission denied" when running docker compose (Linux)**
+  - This happens when your user doesn't have permission to access the Docker daemon socket
+  - Add your user to the docker group:
+    ```bash
+    sudo usermod -aG docker $USER
+    ```
+  - Log out and log back in (or run `newgrp docker`) for the change to take effect
+  - Verify it works: `docker ps` (should run without sudo)
+  - Alternative (not recommended): Use `sudo docker compose up --build`, but this can cause file permission issues
+
+- **MongoDB container fails to start (Linux VM)**
+  - MongoDB requires AVX (Advanced Vector Extensions) CPU instructions
+  - If running Linux in a VM, AVX may not be enabled by default
+  - Check if AVX is available: `grep avx /proc/cpuinfo` (should show `avx` in the flags)
+  - Enable AVX in your VM settings (varies by hypervisor):
+    - **VirtualBox**: Settings → System → Processor → Enable "Enable Nested VT-x/AMD-V" and "Enable PAE/NX"
+    - **VMware**: VM Settings → Processors → Enable "Virtualize Intel VT-x/EPT or AMD-V/RVI"
+    - **Hyper-V**: Enable "Virtualization Based Security" in VM settings
+  - After enabling, restart the VM and try `docker compose up --build` again
+  - If AVX cannot be enabled, MongoDB 7 may not work. Consider using MongoDB 6 or running MongoDB outside Docker
 
 ---
 
