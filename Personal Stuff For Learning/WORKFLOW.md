@@ -407,13 +407,13 @@ await manager.broadcast(
 ┌─────────────────────────────────────────────────────────────┐
 │  backend/app/routes/ws.py                                   │
 │  @router.websocket("/ws/conversations/{conversation_id}")   │
-│                                                              │
-│  3. Receive message                                          │
+│                                                             │
+│  3. Receive message                                         │
 │  4. Save user message to MongoDB                            │
 │  5. Broadcast user message → Frontend                       │
-│                                                              │
+│                                                             │
 │  6. Load last 20 messages from MongoDB                      │
-│  7. Call get_llm() → returns GeminiLLM                    │
+│  7. Call get_llm() → returns GeminiLLM                      │
 │  8. Call llm.reply(system_prompt, messages)                 │
 └──────┬──────────────────────────────────────────────────────┘
        │
@@ -421,28 +421,28 @@ await manager.broadcast(
 ┌─────────────────────────────────────────────────────────────┐
 │  backend/app/services/llm/gemini.py                         │
 │  GeminiLLM.reply()                                          │
-│                                                              │
-│  9. Build message list: [system, ...history, new_user_msg] │
+│                                                             │
+│  9. Build message list: [system, ...history, new_user_msg]  │
 │  10. POST https://generativelanguage.googleapis.com/...     │
-│  11. Gemini generates reply                                  │
-│  12. Return reply text                                       │
+│  11. Gemini generates reply                                 │
+│  12. Return reply text                                      │
 └──────┬──────────────────────────────────────────────────────┘
        │
        ▼
 ┌─────────────────────────────────────────────────────────────┐
 │  backend/app/routes/ws.py (continued)                       │
-│                                                              │
+│                                                             │
 │  13. Save assistant reply to MongoDB                        │
-│  14. Broadcast assistant reply → Frontend                  │
+│  14. Broadcast assistant reply → Frontend                   │
 └──────┬──────────────────────────────────────────────────────┘
        │
        ▼
-┌─────────────┐
-│   Frontend  │
-│  (Next.js)  │
-│             │
-│  15. Display assistant reply in chat UI                     │
-└─────────────┘
+┌─────────────────────────────────────────┐
+│   Frontend                              │
+│  (Next.js)                              │
+│                                         │
+│  15. Display assistant reply in chat UI │
+└─────────────────────────────────────────┘
 ```
 
 ---

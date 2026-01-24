@@ -13,7 +13,7 @@ For deeper architecture/workflow notes, see `Documentation.md`.
 
 ---
 
-## Quickstart (recommended for reviewers) — Docker Compose
+## Quickstart — Docker Compose
 
 ### Prereqs
 - Docker + Docker Compose
@@ -82,7 +82,7 @@ docker compose up -d mongo
 
 #### 2) Start the backend (FastAPI)
 
-Make sure you have a `.env` file in the repo root with your Gemini API key (see Step 2 in the Docker Compose section above).
+A `.env` file in the repo root with your Gemini API key is required (see the Docker Compose section above for setup).
 
 From repo root:
 
@@ -124,7 +124,7 @@ docker compose logs mongo
 **Common issues:**
 
 - **"Missing GEMINI_API_KEY" or "LLM unavailable"**
-  - Ensure `.env` file exists in project root
+  - Check that `.env` file exists in project root
   - Verify it contains `GEMINI_API_KEY=your_real_key_here` (no spaces around `=`)
   - Restart: `docker compose down` then `docker compose up --build`
 
@@ -139,7 +139,7 @@ docker compose logs mongo
 - **Backend crashes immediately**
   - Check logs: `docker compose logs backend`
   - Verify `.env` file has correct `GEMINI_API_KEY`
-  - Ensure Python dependencies installed (should be handled by Docker build)
+  - Python dependencies should be installed automatically by Docker build
 
 ---
 
@@ -153,28 +153,20 @@ docker compose logs mongo
 
 ---
 
-## How this repo maps to the evaluation criteria
+## Architecture and Design Decisions
 
 ### Engineering fundamentals
-- **Typed contracts end-to-end**: Pydantic models on the backend + TypeScript types in Redux slices.
-- **Clear separation of concerns**: routes (`backend/app/routes/*`), DB wiring/indexes (`backend/app/db/mongo.py`), provider abstraction (`backend/app/services/llm/*`).
-- **Reliability basics**: `/healthz`, Mongo indexes + deterministic seeding, defensive error handling for WS + DB/LLM failures.
+
+This project follows standard software engineering practices for maintainability and reliability. Data types are enforced throughout the stack, Pydantic models validate API requests and responses on the backend, while TypeScript types provide type safety in the frontend Redux state. The codebase is organized with clear boundaries: HTTP routes handle requests, database operations are centralized, and services like the LLM provider are abstracted behind interfaces. Error handling is built in at every layer, database operations catch connection failures, WebSocket handlers gracefully handle disconnections, and LLM calls surface clear error messages when API keys are missing or invalid. Health checks and database indexes help monitor the system and maintain performance under load.
 
 ### Backend architecture
-- **FastAPI + async Mongo (Motor)** with REST for agents/conversations and WebSocket for real-time chat.
-- **Conversation/message persistence** with correct ordering (`createdAt` asc; `updatedAt` desc).
-- **LLM provider abstraction** (`LLM_PROVIDER=gemini|mock`) so the code stays extensible.
+
+The backend is built with **FastAPI** for its excellent async support and automatic API documentation. **MongoDB** stores conversations and messages, accessed through Motor's async driver to keep database operations non-blocking. REST endpoints handle standard CRUD operations for agents and conversations, while WebSockets provide real-time bidirectional communication for chat messages. This hybrid approach gives us the best of both worlds, REST for predictable resource management and WebSockets for instant message delivery.
+
+Messages and conversations are persisted with timestamps, allowing conversations to be sorted by most recent activity and messages to maintain chronological order. The LLM integration uses a provider abstraction pattern, so the system can switch between Gemini (production) and a mock provider (testing) without changing the core chat logic. This makes it easy to add new LLM providers in the future or test the system without external API dependencies.
 
 ### Frontend architecture
-- **Next.js App Router** with **Redux Toolkit** slices (`agents`, `conversations`, `messages`) and centralized networking (`Axios` + `WebSocket` client).
-- **Global navigation** for switching conversations + starting a new chat; deletion updates Redux and UI consistently.
 
-### Reasoning
-- Chosen patterns favor **reviewer clarity** (explicit REST + WS contract, simple data model, minimal magic) while keeping extension points obvious (LLM providers, future tools/workflows).
+The frontend uses **Next.js** with the App Router for modern React development and server-side rendering capabilities. **Redux Toolkit** manages application state across three main slices: agents (available chat assistants), conversations (chat sessions), and messages (individual chat messages). This centralized state makes it straightforward to update the UI when new messages arrive via WebSocket or when users create or delete conversations.
 
-### Code quality, extensibility, clarity
-- Small, focused files; predictable state transitions (Redux Toolkit); consistent naming (`agentKey`, `conversationId`, timestamps).
-- Documented flows in `Documentation.md` + `WORKFLOW.md`.
-
-### Initiative and ownership
-- Added reviewer-friendly operability: Docker Compose quickstart, troubleshooting guidance, health checks, and safe defaults that avoid common IPv4/IPv6 pitfalls.
+**Axios** handles all REST API calls, providing a consistent way to make requests and handle errors. The WebSocket client connects to the backend for real-time message delivery, with automatic reconnection logic to handle network interruptions gracefully. A global navigation bar provides easy access to switch between conversations and start new chats, with all state updates flowing through Redux to keep the UI in sync.

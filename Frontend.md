@@ -49,14 +49,14 @@ See `frontend/env.example`:
   - Example: `ws://127.0.0.1:8000`
   - Used to connect to the backend WebSocket (e.g., `/ws/conversations/{id}`)
 
-### Important notes
+### Environment variable notes
 
-- Variables must start with `NEXT_PUBLIC_` to be available in the browser.
+- Variables start with `NEXT_PUBLIC_` to be available in the browser.
 - If you don't set env vars, defaults are used:
   - API: `http://127.0.0.1:8000` (uses `127.0.0.1` instead of `localhost` to avoid IPv6 resolution issues on some systems)
   - WS: `ws://127.0.0.1:8000` (same reason as above)
 
-**Note on localhost vs 127.0.0.1**: The frontend defaults to `127.0.0.1` for the API base URL to ensure consistent IPv4 connections. If your backend is bound to `0.0.0.0`, both `localhost` and `127.0.0.1` will work, but using `127.0.0.1` avoids potential IPv6 resolution issues.
+**Note on localhost vs 127.0.0.1**: The frontend defaults to `127.0.0.1` for the API base URL for consistent IPv4 connections. If your backend is bound to `0.0.0.0`, both `localhost` and `127.0.0.1` will work, but using `127.0.0.1` avoids potential IPv6 resolution issues.
 
 ---
 
@@ -222,13 +222,13 @@ Common causes:
 
 Fix:
 
-- Ensure backend is up: `GET http://127.0.0.1:8000/healthz`
-- Ensure backend is bound to `0.0.0.0` (not just `127.0.0.1`) to accept both IPv4 and IPv6 connections
-- Ensure backend CORS includes:
+- Verify backend is up: `GET http://127.0.0.1:8000/healthz`
+- Backend should be bound to `0.0.0.0` (not just `127.0.0.1`) to accept both IPv4 and IPv6 connections
+- Backend CORS should include:
   - `http://localhost:3000`
   - `http://127.0.0.1:3000`
 - Confirm `NEXT_PUBLIC_API_BASE_URL` matches your backend URL (default is `http://127.0.0.1:8000`)
-- If using `localhost` in the frontend, ensure your system resolves it consistently (or use `127.0.0.1` instead)
+- If using `localhost` in the frontend, check that your system resolves it consistently (or use `127.0.0.1` instead)
 
 ### WebSocket not connecting
 
@@ -258,11 +258,3 @@ npm run dev -- --port 3001
 Then update backend CORS and your local expectations accordingly.
 
 ---
-
-## What’s next (typical improvements)
-
-- Agent-themed UI (use `Agent.color` to tint header / badge)
-- Better loading states and empty states
-- Auto-scroll to newest message in chat
-- Streaming tokens (optional)
-

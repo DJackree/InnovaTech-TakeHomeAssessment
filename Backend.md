@@ -16,22 +16,22 @@ This document covers the REST endpoints and the WebSocket endpoint used for real
 
 ### 2) Start the backend
 
-Make sure you have a `.env` file in the repo root with your configuration (see `README.md` for details).
+A `.env` file in the repo root with your configuration is required (see `README.md` for details).
 
 ```bash
 python -m uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port 8000
 ```
 
-**Prerequisite**: MongoDB must be running. See `DB.md` for database-only instructions.
+**Prerequisite**: MongoDB needs to be running. See `DB.md` for database-only instructions.
 
-**Note on host binding**: Using `--host 0.0.0.0` allows the backend to accept connections on both IPv4 (`127.0.0.1`) and IPv6 (`::1`), which is important on systems where `localhost` resolves to IPv6. This ensures the frontend can connect regardless of how it resolves `localhost`.
+**Note on host binding**: Using `--host 0.0.0.0` allows the backend to accept connections on both IPv4 (`127.0.0.1`) and IPv6 (`::1`), which is important on systems where `localhost` resolves to IPv6. This lets the frontend connect regardless of how it resolves `localhost`.
 
 ### What the backend does on startup
 
 On startup, the API:
 
 - Connects to MongoDB (`MONGO_URI`, `MONGO_DB_NAME`)
-- Ensures indexes exist
+- Creates indexes if they don't exist
 - Seeds default agents (if missing)
 
 **Implementation note**: Uses FastAPI's `lifespan` event handler (modern approach) instead of deprecated `on_event` decorators. On shutdown, the backend cleanly disconnects from MongoDB.
@@ -54,7 +54,7 @@ The frontend (Next.js) will call the backend from a different origin (`http://lo
 - Default: `http://localhost:3000,http://127.0.0.1:3000` (includes both to avoid dev friction)
 - Example: `ALLOWED_ORIGINS=http://localhost:3000,http://127.0.0.1:3000`
 
-**Important**: Include both `localhost` and `127.0.0.1` in your CORS origins to handle cases where the browser resolves `localhost` to IPv6 (`::1`) or IPv4 (`127.0.0.1`).
+**CORS configuration**: Include both `localhost` and `127.0.0.1` in your CORS origins to handle cases where the browser resolves `localhost` to IPv6 (`::1`) or IPv4 (`127.0.0.1`).
 
 ---
 
@@ -256,9 +256,6 @@ Example response:
 **Errors**
 - `404 Conversation not found` if `conversationId` is invalid or missing.
 
-**Errors**
-- `404 Conversation not found` if `conversationId` is invalid or missing.
-
 ---
 
 ## WebSocket Endpoint
@@ -333,7 +330,7 @@ When an enabled tool matches a user message, the backend:
 Agent configuration includes a `toolsEnabled` array (e.g., `["unit_converter", "calculator"]`).
 
 - The backend **validates** `toolsEnabled` on agent **create/update** against the tool registry.
-- The “allowed tool keys” list is **not hardcoded in the routes** — it is **derived from the tool registry** in `backend/app/services/tools/__init__.py` (the `_TOOLS` mapping).
+- The "allowed tool keys" list is **not hardcoded in the routes**, it is **derived from the tool registry** in `backend/app/services/tools/__init__.py` (the `_TOOLS` mapping).
 
 **How to add a new tool so it’s automatically allowed**
 1. Create your tool function in `backend/app/services/tools/` (same pattern as `calculator.py` / `unit_converter.py`)
@@ -346,7 +343,7 @@ Once it’s registered in `_TOOLS`, it automatically appears in `TOOL_KEYS`, and
 
 **Output length / truncation**
 
-- Gemini responses are subject to `maxOutputTokens`. For long itineraries, you can increase this via `GEMINI_MAX_OUTPUT_TOKENS` (default: `4096`).
+- Gemini responses are subject to `maxOutputTokens`. Long itineraries may require increasing `GEMINI_MAX_OUTPUT_TOKENS` (default: `4096`).
 
 This project also supports a workflow-based agent implemented with **LangGraph**.
 

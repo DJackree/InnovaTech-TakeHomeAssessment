@@ -38,7 +38,7 @@ docker compose up -d mongo
 docker ps --filter "name=innova_mongo"
 ```
 
-You should see the container with status "Up" and ports `0.0.0.0:27017->27017/tcp`.
+The container should show status "Up" with ports `0.0.0.0:27017->27017/tcp`.
 
 ### Stop the Database
 
@@ -65,7 +65,7 @@ The `-v` flag removes the persistent volume, so all data will be lost.
 - **From Docker container**: `mongodb://mongo:27017` (service name in docker-compose)
 - **Database name**: `innova_chat`
 
-**Note**: Using `127.0.0.1` instead of `localhost` ensures IPv4 connections and avoids potential IPv6 resolution issues on some systems.
+**Note**: Using `127.0.0.1` instead of `localhost` uses IPv4 connections and avoids potential IPv6 resolution issues on some systems.
 
 ### Environment Variables
 
@@ -101,7 +101,7 @@ Stores available AI agents and their configuration.
 ```
 
 **Indexes:**
-- `key` (unique) - Ensures no duplicate agent keys
+- `key` (unique) - Prevents duplicate agent keys
 
 **Default Agents:**
 - `travel` - Travel planning expert (blue: #2563EB)
@@ -163,7 +163,7 @@ Stores individual chat messages.
 
 **Note**: If you encounter connection issues with `localhost`, try using `127.0.0.1` instead.
 
-**What you can do:**
+**Features:**
 - View all documents in each collection
 - Run queries and filters
 - See indexes
@@ -268,7 +268,7 @@ docker compose restart mongo
 
 ### Data not persisting
 
-- Ensure the volume exists: `docker volume ls | grep mongo_data`
+- Check that the volume exists: `docker volume ls | grep mongo_data`
 - Check volume mount in `docker-compose.yml`
 - Verify you're not using `docker compose down -v` (removes volumes)
 
