@@ -22,6 +22,8 @@ For deeper architecture/workflow notes, see `Documentation.md`.
 
 This project uses **Gemini** for LLM responses (no local LLM required).
 
+**Important:** Create a `.env` file in the **root of the project** (same directory as `README.md` and `docker-compose.yml`).
+
 - Create an API key in `https://aistudio.google.com/app/apikey`
 - Create a `.env` file in the repo root with your API key:
 
