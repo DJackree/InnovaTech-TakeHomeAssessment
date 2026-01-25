@@ -18,7 +18,10 @@ This document covers the REST endpoints and the WebSocket endpoint used for real
 
 A `.env` file in the repo root with your configuration is required (see `README.md` for details).
 
+From repo root:
+
 ```bash
+pip install -r backend/requirements.txt
 python -m uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port 8000
 ```
 

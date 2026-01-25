@@ -153,8 +153,8 @@ The application includes a tool framework that allows agents to use offline tool
 
 **Implementation:**
 - Tool registry: `backend/app/services/tools/__init__.py`
-- Tools: `backend/app/services/tools/unit_converter.py`, `backend/app/services/tools/calculator.py`
-- Integration: `backend/app/routes/ws.py` (lines 177-201)
+- Tools: `backend/app/services/tools/unit_converter.py`, `backend/app/services/tools/calculator.py`, `backend/app/services/tools/weather.py`
+- Integration: `backend/app/routes/ws.py` (lines 184-204 for tool execution and broadcasting)
 - Frontend display: Tool messages are rendered distinctly in the chat UI
 
 **Example:** User says "convert 10 ft to m" → tool runs → tool message appears → LLM sees tool result → LLM responds with conversion.

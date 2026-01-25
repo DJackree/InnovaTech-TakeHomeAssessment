@@ -8,7 +8,8 @@ This document explains the **end-to-end flow** of how a user message becomes an 
 
 ```
 User types message → Frontend sends WebSocket → Backend receives → 
-Save user message → Load conversation history → Call Gemini LLM → 
+Save user message → Load conversation history → Load toolsEnabled → 
+Run tools (if enabled) → Route to workflow OR call LLM directly → 
 Save assistant reply → Broadcast both messages → Frontend displays
 ```
 
@@ -85,7 +86,8 @@ async def conversation_ws(websocket: WebSocket, conversation_id: str):
 
 **What this does:**
 - Validates the conversation exists
-- Loads the agent's `systemPrompt` (e.g., "You are a helpful travel expert...")
+- Loads the agent document to get `systemPrompt` (e.g., "You are a helpful travel expert...")
+- Loads the agent's `toolsEnabled` array (e.g., `["unit_converter", "calculator", "weather"]`)
 - Establishes WebSocket connection
 - Sends confirmation to frontend
 
@@ -176,17 +178,14 @@ for m in recent:
 
 ### **Step 5.5: Run Tools (if enabled) - Level 1 Bonus**
 
-**File: `backend/app/routes/ws.py`** (lines 177-201)
+**File: `backend/app/routes/ws.py`** (lines 184-204)
 
-If the agent has tools enabled, we run them **before** calling the LLM:
+If the agent has `toolsEnabled` configured (loaded from agent document in Step 3), we run them **before** calling the LLM:
 
 ```python
-# Line 178: Run enabled tools (e.g., unit_converter, calculator)
-tool_results = run_enabled_tools(enabled=tools_enabled, user_text=content)
-
-if tool_results:
-    # Lines 180-195: Persist and broadcast tool message
-    tool_text, tool_meta = format_tool_message(tool_results)
+# Lines 184-204: Tool execution and broadcasting
+async def _emit_tool_message(results):
+    tool_text, tool_meta = format_tool_message(results)
     tool_doc = {
         "conversationId": convo_oid,
         "agentKey": agent_key,
@@ -197,13 +196,24 @@ if tool_results:
     }
     await db[COL_MESSAGES].insert_one(tool_doc)
     await manager.broadcast(conversation_id, {"type": "message", "message": tool_doc})
-    
-    # Line 201: Inject tool results into LLM context
-    chat_messages.append({"role": "user", "content": tool_text})
+    return tool_text
+
+# Line 229: Run enabled tools (e.g., unit_converter, calculator, weather)
+tool_results = run_enabled_tools(enabled=tools_enabled, user_text=content)
+
+if tool_results:
+    tool_text = await _emit_tool_message(tool_results)
+    if tool_text:
+        # Inject tool results into LLM context
+        chat_messages.append({"role": "user", "content": tool_text})
 ```
 
 **What this does:**
-- Each enabled tool (e.g., `unit_converter`, `calculator`) uses regex pattern matching to detect if it should run
+- `toolsEnabled` comes from the agent document (e.g., `["unit_converter", "calculator", "weather"]`)
+- Each enabled tool uses regex pattern matching to detect if it should run:
+  - `unit_converter`: Matches patterns like "convert 10 ft to m"
+  - `calculator`: Matches patterns like "what is 5 + 3" or "calculate 10 * 2"
+  - `weather`: Matches patterns like "weather in Paris" or "forecast for New York"
 - If a tool matches, it executes and returns a `ToolResult`
 - Tool results are persisted as `role: "tool"` messages (visible in the UI)
 - Tool output is appended to `chat_messages` as additional "user" context
@@ -211,27 +221,74 @@ if tool_results:
 
 **Example:** User says "convert 10 ft to m" → `unit_converter` tool runs → creates tool message "unit_converter: 10 ft = 3.048 m" → LLM sees this context → LLM can respond with the conversion.
 
+**Example:** User says "weather in Paris" → `weather` tool runs → fetches current weather from Open-Meteo API → creates tool message with temperature, wind, etc. → LLM sees weather data → LLM can incorporate weather into travel advice.
+
 ---
 
-### **Step 6: Call Gemini LLM**
+### **Step 5.6: Workflow Agent Routing (Level 2 Bonus)**
 
-**File: `backend/app/routes/ws.py`** (lines 203-204)
+**File: `backend/app/routes/ws.py`** (lines 206-226)
+
+If the agent is `travel-workflow`, the backend routes to a **LangGraph workflow** instead of a direct LLM call:
 
 ```python
-# Line 203: Get the LLM instance (GeminiLLM or MockLLM)
+# Line 206: Check if this is a workflow agent
+is_workflow_agent = agent_key == "travel-workflow"
+
+if is_workflow_agent:
+    # Lines 211-216: Run non-weather tools before workflow (if enabled)
+    explicit_enabled = [t for t in tools_enabled if t != "weather"]
+    explicit_results = run_enabled_tools(enabled=explicit_enabled, user_text=content)
+    if explicit_results:
+        tool_text = await _emit_tool_message(explicit_results)
+        if tool_text:
+            chat_messages.append({"role": "user", "content": tool_text})
+    
+    # Lines 218-225: Run LangGraph workflow
+    wf = await run_travel_planner_workflow(
+        llm=llm,
+        agent_system_prompt=system_prompt,
+        messages=chat_messages,
+        tools_enabled=tools_enabled,
+        user_text=content,
+        emit_tool_message=_emit_tool_message,
+    )
+    reply_text = wf.reply_text
+```
+
+**What the travel workflow does:**
+1. **Extract constraints**: Uses LLM to extract destination, dates, budget, etc. from user message
+2. **Clarify if needed**: If destination is missing, asks a clarifying question (ends workflow early)
+3. **Fetch weather** (if `weather` tool is enabled): Calls Open-Meteo API, persists tool message, injects weather into context
+4. **Generate plan**: Creates a structured travel plan using all collected information
+
+**Workflow implementation:** `backend/app/services/workflows/travel_planner.py`
+
+---
+
+### **Step 6: Call Gemini LLM (for non-workflow agents)**
+
+**File: `backend/app/routes/ws.py`** (lines 227-239)
+
+For regular agents (not workflow-based), we call the LLM directly:
+
+```python
+# Line 182: Get the LLM instance (GeminiLLM or MockLLM)
 llm = get_llm()
 
-# Line 204: Generate assistant reply
+# Lines 235-239: Generate assistant reply
 reply_text = await llm.reply(
     system_prompt=system_prompt,  # Agent's systemPrompt from Step 3
-    messages=chat_messages        # History from Step 5 + tool results from Step 5.5
+    messages=chat_messages,       # History from Step 5 + tool results from Step 5.5
+    max_tokens=int(settings.gemini_max_output_tokens)  # Configurable token limit (default: 4096)
 )
 ```
 
 **What this does:**
 - Calls `get_llm()` to get the configured provider (Gemini by default)
 - Passes the agent's `systemPrompt` (e.g., "You are a travel expert...")
-- Passes conversation history
+- Passes conversation history (including tool results if any)
+- Passes `max_tokens` to control response length (prevents truncation)
 - **This is where the AI magic happens** → see Step 7
 
 ---
@@ -413,8 +470,11 @@ await manager.broadcast(
 │  5. Broadcast user message → Frontend                       │
 │                                                             │
 │  6. Load last 20 messages from MongoDB                      │
-│  7. Call get_llm() → returns GeminiLLM                      │
-│  8. Call llm.reply(system_prompt, messages)                 │
+│  7. Load toolsEnabled from agent document                   │
+│  8. Run enabled tools (if any match user message)           │
+│  9. Check if agent is workflow-based (travel-workflow)      │
+│     - If workflow: Run LangGraph workflow                   │
+│     - If regular: Call get_llm() → GeminiLLM                │
 └──────┬──────────────────────────────────────────────────────┘
        │
        ▼
@@ -454,10 +514,12 @@ await manager.broadcast(
 | `backend/app/core/config.py` | Reads env vars (API key, model, etc.) | 13-21 |
 | `backend/app/services/llm/__init__.py` | Factory: returns GeminiLLM or MockLLM | 29-50 |
 | `backend/app/services/llm/gemini.py` | Makes HTTP call to Gemini API | 19-109 |
-| `backend/app/routes/ws.py` | WebSocket handler: receives message, runs tools, calls LLM, saves reply | 65-256 |
-| `backend/app/services/tools/__init__.py` | Tool registry and runner | 19-58 |
+| `backend/app/routes/ws.py` | WebSocket handler: receives message, runs tools, routes workflow agents, calls LLM, saves reply | 70-292 |
+| `backend/app/services/tools/__init__.py` | Tool registry and runner | 14-88 |
 | `backend/app/services/tools/unit_converter.py` | Unit conversion tool | 79-115 |
 | `backend/app/services/tools/calculator.py` | Calculator tool | 47-72 |
+| `backend/app/services/tools/weather.py` | Weather lookup tool (Open-Meteo API) | 18-107 |
+| `backend/app/services/workflows/travel_planner.py` | LangGraph workflow for travel planning agent | 1-247 |
 
 ---
 
@@ -473,6 +535,7 @@ GEMINI_API_KEY=your_gemini_api_key_here
 LLM_PROVIDER=gemini                    # or "mock" for fallback
 GEMINI_MODEL=gemini-2.5-flash
 GEMINI_BASE_URL=https://generativelanguage.googleapis.com
+GEMINI_MAX_OUTPUT_TOKENS=4096          # Max tokens in LLM response (increase if seeing truncation)
 ```
 
 ---

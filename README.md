@@ -245,7 +245,7 @@ docker compose logs mongo
 ## Additional Documentation
 
 - `Documentation.md`: overall architecture, workflows, WebSocket protocol
-- `WORKFLOW.md`: detailed code walkthrough of the chat flow
+- `WORKFLOW.md`: detailed code walkthrough of the chat flow (USED FOR PERSONAL learning)
 - `DB.md`: MongoDB setup and schema details
 - `Backend.md`: FastAPI API endpoints and WebSocket details
 - `Frontend.md`: Next.js structure and state management
