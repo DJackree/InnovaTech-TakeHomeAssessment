@@ -8,6 +8,7 @@ import { fetchAgents } from "@/store/slices/agentsSlice";
 import { fetchConversationMessages } from "@/store/slices/messagesSlice";
 import { connectChatSocket } from "@/ws/chatSocket";
 import { AgentBadge } from "@/components/AgentBadge";
+import { AgentTools } from "@/components/AgentTools";
 import { hexToRgba } from "@/ui/agentColor";
 
 export default function ChatPage() {
@@ -149,6 +150,7 @@ export default function ChatPage() {
           </div>
           <div className="mt-2">
             <AgentBadge agent={agent} />
+            <AgentTools agent={agent} />
           </div>
         </div>
         <div className="text-xs text-zinc-600 dark:text-zinc-400">{statusText}</div>

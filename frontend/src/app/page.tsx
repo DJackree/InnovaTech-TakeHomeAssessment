@@ -9,6 +9,7 @@ import {
   fetchConversations,
 } from "@/store/slices/conversationsSlice";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import { AgentTools } from "@/components/AgentTools";
 
 export default function Home() {
   const dispatch = useAppDispatch();
@@ -96,6 +97,9 @@ export default function Home() {
             Start
           </button>
         </div>
+        {selectedAgent && agentByKey.has(selectedAgent) && (
+          <AgentTools agent={agentByKey.get(selectedAgent)} />
+        )}
       </section>
 
       <section className="space-y-3">
