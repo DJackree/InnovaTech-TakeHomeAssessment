@@ -271,3 +271,19 @@ Messages and conversations are persisted with timestamps, allowing conversations
 The frontend uses **Next.js** with the App Router for modern React development and server-side rendering capabilities. **Redux Toolkit** manages application state across three main slices: agents (available chat assistants), conversations (chat sessions), and messages (individual chat messages). This centralized state makes it straightforward to update the UI when new messages arrive via WebSocket or when users create or delete conversations.
 
 **Axios** handles all REST API calls, providing a consistent way to make requests and handle errors. The WebSocket client connects to the backend for real-time message delivery, with automatic reconnection logic to handle network interruptions gracefully. A global navigation bar provides easy access to switch between conversations and start new chats, with all state updates flowing through Redux to keep the UI in sync.
+
+### Tool integration approaches
+
+This project implements two different approaches for enhancing LLM capabilities with external tools:
+
+**1. Simple pattern-matching tools** (unit converter, calculator, weather)
+- **How it works**: Tools use regex pattern matching to detect relevant user messages (e.g., "convert 10 ft to m" triggers the unit converter). When a match is found, the tool executes immediately before the LLM call, and its results are injected into the LLM context as additional user input.
+- **Use case**: Best for deterministic, single-step operations that don't require complex reasoning or multi-step workflows.
+- **Implementation**: Tools are registered in `backend/app/services/tools/__init__.py` and run synchronously in the WebSocket handler before calling the LLM.
+
+**2. LangGraph workflow agents** (travel-workflow)
+- **How it works**: Uses LangGraph to orchestrate a multi-step stateful workflow. The workflow can extract constraints, ask clarifying questions, fetch external data (like weather), and generate structured plans through multiple LLM calls with conditional routing between steps.
+- **Use case**: Best for complex, multi-step tasks that require reasoning, validation, and structured output (e.g., travel planning that needs to collect information, validate it, fetch weather, and produce a detailed itinerary).
+- **Implementation**: Workflow is defined as a graph in `backend/app/services/workflows/travel_planner.py` with nodes for extraction, clarification, tool execution, and plan generation. The WebSocket handler routes workflow agents through this graph instead of a direct LLM call.
+
+Both approaches can be combined: workflow agents can still use simple tools (like the weather tool) within their workflow steps, demonstrating the flexibility of the architecture.
